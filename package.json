@@ -6,7 +6,8 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test": "node --test tests/join-group.test.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
