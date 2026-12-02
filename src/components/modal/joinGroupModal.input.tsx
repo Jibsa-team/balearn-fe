@@ -7,6 +7,8 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { groupListQuery } from "@/app/lib/groupListQuery";
+import useGroupStore from "@/store/useGroupStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { readJoinGroupResponse } from "./joinGroupResponse";
@@ -22,6 +24,7 @@ export function InputOTPControlled({ sidebarModalClose }: JoinInputProps) {
   const errorId = React.useId();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const setGroupId = useGroupStore((state) => state.setGroupId);
   const canSubmit = /^[a-z0-9]{6}$/i.test(value) && !isSubmitting;
 
   const handleJoinGroup = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -45,7 +48,8 @@ export function InputOTPControlled({ sidebarModalClose }: JoinInputProps) {
         return;
       }
 
-      void queryClient.invalidateQueries({ queryKey: ["groupList"] });
+      setGroupId(result.teamId);
+      await queryClient.invalidateQueries({ queryKey: groupListQuery.queryKey });
       router.push(`/dashboard/${result.teamId}`);
       sidebarModalClose(false);
     } catch {

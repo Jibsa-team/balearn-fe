@@ -58,7 +58,7 @@ function SidebarItem({ setIsSidebarOpen }: SidebarItemProps) {
       {categories.map((item, index) => {
         const isSelected = pathname.startsWith(`/${item.url}`);
         return (
-          <Link href={`/${item.url}/${id ? id : ""}`} key={index}>
+          <Link href={id ? `/${item.url}/${id}` : `/${item.url}`} key={index}>
             <div
               onClick={handleClick}
               className={`group flex flex-col justify-center items-center w-[100px] h-[100px] rounded-lg border-gray-200 border-[1px] transition-all duration-200 

@@ -4,6 +4,8 @@ import { useState, useCallback } from "react";
 import GroupProfile from "./groupProfile";
 import GoalList from "./goalList";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { groupListQuery } from "@/app/lib/groupListQuery";
+import { useQueryClient } from "@tanstack/react-query";
 import useGroupStore from "@/store/useGroupStore";
 import { useRouter } from "next/navigation";
 import { requiredFieldsSchema } from "./schema";
@@ -19,6 +21,7 @@ function Page() {
   const [isLoading, setIsLoading] = useState(false);
   const setGroupId = useGroupStore((state) => state.setGroupId);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const handleNameChange = useCallback((value: string) => {
     setName(value);
@@ -76,6 +79,7 @@ function Page() {
 
       const result = await response.json();
       setGroupId(result.result.teamId);
+      await queryClient.invalidateQueries({ queryKey: groupListQuery.queryKey });
       router.push(`/dashboard/${result.result.teamId}`);
     } catch (err) {
       console.error("Error during group creation:", err);

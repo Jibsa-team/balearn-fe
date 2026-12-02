@@ -3,5 +3,5 @@
 import GroupEmpty from "@/components/empty/groupEmpty";
 
 export default function Page() {
-  return <GroupEmpty />;
+  return <GroupEmpty section="chat" />;
 }
