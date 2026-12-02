@@ -1,309 +1,99 @@
-import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { CurEventDto, Mission, UpdateEventDto } from "@/types/calendar/event";
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import CalendarEventSkeleton from "../skeleton/calendar.event";
-import { Goal } from "@/types/dashboard/dashboard";
-import CalendarGoal from "./goal";
-import CalendarDate from "./date";
+import type { CurEventDto, UpdateEventDto } from "@/types/calendar/event";
+import { scheduleRequest, scheduleJson } from "@/app/lib/scheduleApi";
+import { refreshScheduleQueries, removeScheduleFromLists, removeScheduleFromMissions } from "@/app/lib/scheduleQueries";
 import { useToast } from "@/hooks/use-toast";
-import moment from "moment";
-import { useParams } from "next/navigation";
-import CalendarMission from "./mission";
+import { parseScheduleDateTime } from "@/utils/scheduleDate";
+import CalendarEventSkeleton from "../skeleton/calendar.event";
+import ScheduleEditor from "./scheduleEditor";
+import SchedulePanel from "./sideModal";
 import DeleteEventModal from "./deleteEventModal";
-import { IoMdClose } from "react-icons/io";
-import { useViewport } from "@/hooks/useViewport";
 
-const fetchEventDetails = async (eventId: number): Promise<CurEventDto> => {
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/${eventId}`
-  );
-
-  if (!response.ok) {
-    throw new Error("일정 조회에 실패했습니다.");
-  }
-
-  const result = await response.json();
-  return result.result;
-};
-
-const updateEvent = async ({
-  id,
-  ...eventData
-}: UpdateEventDto & { id: number }) => {
-  console.log(eventData.endTime);
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/${id}`,
-    {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(eventData),
-    }
-  );
-
-  const result = await response.json();
-  if (!response.ok || result.responseCode !== "SUCCESS") {
-    throw new Error(result.message || "일정 수정에 실패했습니다.");
-  }
-
-  return result;
-};
-
-const deleteEvent = async (eventId: number) => {
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/${eventId}`,
-    {
-      method: "DELETE",
-    }
-  );
-
-  const result = await response.json();
-  if (!response.ok || result.responseCode !== "SUCCESS") {
-    throw new Error(result.message || "일정 삭제에 실패했습니다.");
-  }
-
-  return result;
-};
-
-function SideModalEvent({
-  isOpen,
-  eventId,
-  onClose,
-}: {
-  isOpen: boolean;
-  eventId: number | undefined;
+export default function SideModalEvent({ teamId, eventId, onClose }: {
+  teamId: string;
+  eventId: number;
   onClose: () => void;
 }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [selectedGoal, setSelectedGoal] = useState<Goal>();
-  const [startDate, setStartDate] = useState<Date | undefined>();
-  const [endDate, setEndDate] = useState<Date | undefined>();
-  const [startTime, setStartTime] = useState<number>(0);
-  const [endTime, setEndTime] = useState<number>(0);
-  const [color, setColor] = useState<string>("");
-  const [missions, setMissions] = useState<Mission[]>([]);
-  const [deleteMissions, setDeleteMissions] = useState<number[]>([]);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const { id } = useParams();
-  useViewport();
-
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["event", eventId],
-    queryFn: () => fetchEventDetails(eventId!),
-    enabled: !!eventId,
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const key = ["event", teamId, eventId] as const;
+  const path = `schedule/${eventId}`;
+  const event = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => scheduleRequest<CurEventDto>(path, "일정을 불러오지 못했습니다.", { signal }),
   });
 
-  console.log(data);
-  useEffect(() => {
-    if (data) {
-      const startDateTime = moment(data.startTime);
-      setStartDate(startDateTime.toDate());
-      setStartTime(startDateTime.hour());
-
-      const endDateTime = moment(data.endTime);
-      setEndDate(endDateTime.toDate());
-      setEndTime(endDateTime.hour());
-
-      setColor(data.color);
-
-      if (data.mission) {
-        setMissions(
-          data.mission.map((mission) => ({
-            id: mission.id,
-            detail: mission.detail,
-          }))
-        );
-      }
-
-      setSelectedGoal({
-        id: 0,
-        detail: data.topic,
-        color: data.color,
-      });
-    }
-  }, [data]);
-
-  const updateEventMutation = useMutation({
-    mutationFn: updateEvent,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["event", eventId],
-        exact: true,
-        refetchType: "active",
-      });
-
-      await queryClient.invalidateQueries({
-        queryKey: ["events"],
-      });
-      toast({
-        title: "일정 수정 성공",
-        description: "일정이 성공적으로 수정되었습니다.",
-        variant: "default",
-      });
-
+  const update = useMutation({
+    mutationFn: (fields: UpdateEventDto) => scheduleRequest<CurEventDto>(
+      path, "일정을 수정하지 못했습니다.", scheduleJson("PUT", fields),
+    ),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(key, saved);
+      if (saved.mission.length === 0) removeScheduleFromMissions(queryClient, teamId, eventId);
+      await refreshScheduleQueries(queryClient, teamId);
+      toast({ title: "일정 수정 성공" });
       onClose();
     },
-    onError: (error: Error) => {
-      toast({
-        title: "일정 수정 실패",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
+    onError: (error) => toast({ title: "일정 수정 실패", description: error.message, variant: "destructive" }),
   });
-
-  const deleteEventMutation = useMutation({
-    mutationFn: () => deleteEvent(data!.id),
+  const remove = useMutation({
+    mutationFn: () => scheduleRequest(path, "일정을 삭제하지 못했습니다.", { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["events"],
-      });
-
-      await queryClient.removeQueries({
-        queryKey: ["event", data?.id],
-      });
-
-      toast({
-        title: "일정 삭제 성공",
-        description: "일정이 성공적으로 삭제되었습니다.",
-        variant: "default",
-      });
-
-      setIsDeleteModalOpen(false);
+      removeScheduleFromLists(queryClient, teamId, eventId);
+      await refreshScheduleQueries(queryClient, teamId);
+      queryClient.removeQueries({ queryKey: key, exact: true });
+      toast({ title: "일정 삭제 성공" });
       onClose();
     },
-    onError: (error: Error) => {
-      toast({
-        title: "일정 삭제 실패",
-        description: error.message,
-        variant: "destructive",
-      });
-      setIsDeleteModalOpen(false);
+    onError: (error) => {
+      setConfirmDelete(false);
+      toast({ title: "일정 삭제 실패", description: error.message, variant: "destructive" });
     },
   });
-
-  const handleUpdateEvent = () => {
-    if (!selectedGoal || !startDate || !endDate || id === undefined) {
-      toast({
-        title: "일정 수정 실패",
-        description: "모든 필드를 입력해주세요.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const formatDateTime = (date: Date, time: number) => {
-      const updatedDate = new Date(date);
-      updatedDate.setHours(time, 0, 0, 0);
-      return moment(updatedDate).format("YYYY-MM-DDTHH:mm:ss");
-    };
-
-    const missionData = missions.map((mission) => {
-      const isExistingMission = data?.mission?.some((m) => m.id === mission.id);
-      return isExistingMission
-        ? { id: mission.id, detail: mission.detail }
-        : { detail: mission.detail };
-    });
-
-    const updateData = {
-      address: "string",
-      startTime: formatDateTime(startDate, startTime),
-      endTime: formatDateTime(endDate, endTime),
-      topic: selectedGoal.detail,
-      color,
-      missions: missionData,
-      deleteMissions,
-    };
-
-    updateEventMutation.mutate({ id: eventId as number, ...updateData });
-  };
-
-  const handleDeleteEvent = () => {
-    setIsDeleteModalOpen(true);
-  };
-
-  const confirmDelete = async () => {
-    deleteEventMutation.mutate();
-  };
-
-  if (!isOpen) return null;
 
   return (
-    <>
-      <motion.div
-        className={`bg-white shadow-lg rounded-lg p-4 w-[85%] z-20 fixed right-0 bottom-0
-          sm:w-[400px] lg:z-10`}
-        style={{
-          height: "calc(var(--vh, 1vh) * 100 - 70px)",
-        }}
-        initial={{ x: 300, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        exit={{ x: 300, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      >
-        {isLoading ? (
-          <CalendarEventSkeleton />
-        ) : isError ? (
-          <div className="text-red-500">일정을 불러오는데 실패했습니다.</div>
-        ) : data ? (
-          <div>
-            <div className="flex items-start justify-between mb-[30px]">
-              <span className="text-[1.3rem]">일정 수정</span>
-              <IoMdClose
-                className="mt-[5px] text-[1.2rem] cursor-pointer"
-                onClick={() => onClose()}
-              />
-            </div>
-            <CalendarGoal
-              setSelectedGoal={setSelectedGoal}
-              selectedGoal={selectedGoal}
-              setColor={setColor}
-            />
-            <CalendarMission
-              setMissions={setMissions}
-              missions={missions}
-              setDeleteMissions={setDeleteMissions}
-            />
-            <CalendarDate
-              view="week"
-              setStartDate={setStartDate}
-              startDate={startDate}
-              setStartTime={setStartTime}
-              startTime={startTime}
-              setEndDate={setEndDate}
-              endDate={endDate}
-              setEndTime={setEndTime}
-              endTime={endTime}
-            />
-            <button
-              onClick={handleUpdateEvent}
-              className="w-full bg-logoColor text-white mt-[30px] py-[5px] rounded-lg"
-              disabled={updateEventMutation.isPending}
-            >
-              {updateEventMutation.isPending ? "수정중.." : "수정하기"}
-            </button>
-            <button
-              onClick={handleDeleteEvent}
-              className="w-full bg-[#FB4358] text-white mt-[10px] py-[5px] rounded-lg"
-              disabled={deleteEventMutation.isPending}
-            >
-              {deleteEventMutation.isPending ? "식제중.." : "일정 삭제하기"}
-            </button>
-          </div>
-        ) : null}
-      </motion.div>
+    <SchedulePanel title="일정 수정" onClose={onClose}>
+      {event.isPending && <CalendarEventSkeleton />}
+      {event.isError && !event.data && (
+        <div className="space-y-2">
+          <p role="alert">일정을 불러오지 못했습니다.</p>
+          <button type="button" className="underline" onClick={() => void event.refetch()}>다시 시도</button>
+        </div>
+      )}
+      {event.data && (
+        <>
+          <ScheduleEditor
+            initial={{
+              start: parseScheduleDateTime(event.data.startTime),
+              end: parseScheduleDateTime(event.data.endTime),
+              originalStart: event.data.startTime,
+              originalEnd: event.data.endTime,
+              goal: { id: 0, detail: event.data.topic, color: event.data.color },
+              missions: event.data.mission,
+            }}
+            onSave={(fields) => update.mutate(fields)}
+            saving={update.isPending}
+            disabled={remove.isPending}
+            submitLabel="수정하기"
+          />
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            disabled={update.isPending || remove.isPending}
+            className="mt-3 w-full rounded-lg bg-[#FB4358] py-2 text-white disabled:opacity-60"
+          >
+            일정 삭제하기
+          </button>
+        </>
+      )}
       <DeleteEventModal
-        isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
-        onConfirmDelete={confirmDelete}
-        isDeleting={deleteEventMutation.isPending}
+        isOpen={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirmDelete={() => remove.mutate()}
+        isDeleting={remove.isPending}
       />
-    </>
+    </SchedulePanel>
   );
 }
-
-export default SideModalEvent;

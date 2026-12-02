@@ -1,266 +1,137 @@
 "use client";
 
-import { hexToRgba } from "@/app/lib/color";
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import MissionSkeleton from "@/components/skeleton/missonSkelton";
-import { useToast } from "@/hooks/use-toast";
-import { TodayGoalDto } from "@/types/leaderboard/leaderboard";
+import { useState } from "react";
+import { format, isSameDay } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import React, { useState } from "react";
-import { FaStar } from "react-icons/fa";
+import { hexToRgba } from "@/app/lib/color";
+import { scheduleJson, scheduleRequest } from "@/app/lib/scheduleApi";
+import MissionSkeleton from "@/components/skeleton/missonSkelton";
+import { useScheduleDay } from "@/hooks/useScheduleDay";
+import { useToast } from "@/hooks/use-toast";
+import type { TodayGoalDto } from "@/types/leaderboard/leaderboard";
+import { parseScheduleDateTime } from "@/utils/scheduleDate";
 import NoMisson from "./noMisson";
 
-async function getAllMisson(id: string): Promise<TodayGoalDto[]> {
-  try {
-    const response = await fetchWithAuth(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/today/team/${id}`
-    );
-    const result = await response.json();
-    return result.result;
-  } catch (err) {
-    console.error(err);
-    return [];
-  }
+export default function Mission() {
+  const { id } = useParams<{ id: string }>();
+  const day = useScheduleDay();
+  return <TodayMissions key={`${id}-${day}`} teamId={id} day={day} />;
 }
 
-async function submitMissions(params: {
-  id: string;
-  createIds: number[];
-  deleteIds: number[];
-}) {
-  try {
-    const response = await fetchWithAuth(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/leaderboard/${params.id}/clear`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          createIds: params.createIds,
-          deleteIds: params.deleteIds,
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("미션 제출 실패");
-    }
-
-    return await response.json();
-  } catch (err) {
-    console.log(err);
-    throw err;
-  }
-}
-
-function Mission() {
-  const { id } = useParams();
+function TodayMissions({ teamId, day }: { teamId: string; day: string }) {
+  const [changes, setChanges] = useState<Record<number, boolean>>({});
   const queryClient = useQueryClient();
-  const [selectedSchedule, setSelectedSchedule] = useState<number | null>(null);
-  const [newCompletedMissions, setNewCompletedMissions] = useState<number[]>(
-    []
-  );
-  const [canceledMissions, setCanceledMissions] = useState<number[]>([]);
   const { toast } = useToast();
+  const missionKey = ["mission", teamId, day] as const;
 
-  const { data, isLoading, isError } = useQuery<TodayGoalDto[]>({
-    queryKey: ["mission", id],
-    queryFn: () => getAllMisson(id as string),
-    enabled: !!id,
+  const today = useQuery({
+    queryKey: missionKey,
+    queryFn: ({ signal }) => scheduleRequest<TodayGoalDto[]>(
+      `schedule/today/team/${teamId}`, "오늘의 미션을 불러오지 못했습니다.", { signal },
+    ),
+    refetchOnWindowFocus: true,
+    staleTime: 30_000,
   });
 
-  const submitMutation = useMutation({
-    mutationFn: submitMissions,
-    onSuccess: async (response) => {
-      console.log("미션 제출 성공", response);
-      await queryClient.refetchQueries({
-        queryKey: ["mission", id],
-        type: "active",
-      });
-      queryClient.invalidateQueries({ queryKey: ["leaderboard", id] });
-      setNewCompletedMissions([]);
-      setCanceledMissions([]);
-
-      toast({
-        title: "미션 제출 성공",
-        description: "미션이 성공적으로 제출되었습니다.",
-        variant: "default",
-      });
+  const save = useMutation({
+    mutationFn: (record: Record<number, boolean>) => {
+      const ids = Object.entries(record);
+      return scheduleRequest(
+        `leaderboard/${teamId}/clear`, "미션 변경을 저장하지 못했습니다.",
+        scheduleJson("POST", {
+          createIds: ids.filter(([, value]) => value).map(([id]) => Number(id)),
+          deleteIds: ids.filter(([, value]) => !value).map(([id]) => Number(id)),
+        }),
+      );
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    onError: (error: any) => {
-      const errorMessage =
-        error.response?.message || error.message || "미션 제출 실패";
-      toast({
-        title: "일정 수정 실패",
-        description: errorMessage,
-        variant: "destructive",
-      });
-      setNewCompletedMissions([]);
-      setCanceledMissions([]);
+    onSuccess: async (_, saved) => {
+      queryClient.setQueryData<TodayGoalDto[]>(missionKey, (schedules) => schedules?.map((schedule) => ({
+        ...schedule,
+        mission: schedule.mission.map((item) => ({ ...item, clear: saved[item.id] ?? item.clear })),
+      })));
+      setChanges({});
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: missionKey }),
+        queryClient.invalidateQueries({ queryKey: ["leaderboard", teamId] }),
+      ]);
+      toast({ title: "미션 변경을 저장했습니다." });
     },
+    onError: (error) => toast({ title: "미션 저장 실패", description: error.message, variant: "destructive" }),
   });
 
-  const handleScheduleClick = (scheduleId: number) => {
-    setSelectedSchedule(scheduleId === selectedSchedule ? null : scheduleId);
-    setNewCompletedMissions([]);
-    setCanceledMissions([]);
-  };
-
-  const toggleMission = (missionId: number) => {
-    setNewCompletedMissions((prev) =>
-      prev.includes(missionId)
-        ? prev.filter((id) => id !== missionId)
-        : [...prev, missionId]
-    );
-  };
-
-  const toggleCanceledMission = (missionId: number) => {
-    setCanceledMissions((prev) =>
-      prev.includes(missionId)
-        ? prev.filter((id) => id !== missionId)
-        : [...prev, missionId]
-    );
-  };
-
-  const handleSubmit = () => {
-    if (
-      id &&
-      selectedSchedule &&
-      (newCompletedMissions.length > 0 || canceledMissions.length > 0)
-    ) {
-      submitMutation.mutate({
-        id: id as string,
-        createIds: newCompletedMissions,
-        deleteIds: canceledMissions,
-      });
+  const schedules = (today.data ?? []).filter((schedule) => schedule.mission.length > 0);
+  const selected: Record<number, boolean> = {};
+  for (const schedule of schedules) {
+    for (const { id, clear } of schedule.mission) {
+      if (changes[id] !== undefined && changes[id] !== clear) selected[id] = changes[id];
     }
-  };
+  }
+  const hasChanges = Object.keys(selected).length > 0;
 
-  if (isLoading) return <MissionSkeleton />;
-  if (isError) return <span>에러가 발생했습니다.</span>;
+  if (today.isPending) return <MissionSkeleton />;
 
   return (
-    <div className="md:mt-[60px] mt-[15px]">
-      <div className="flex items-center mb-4">
-        <Image
-          src={"/mission.png"}
-          alt="트로피"
-          width={40}
-          height={40}
-          className="mr-[10px]"
-        />
-        <h3 className="md:text-[1.3rem] text-[1.1rem] font-semibold text-[rgba(0,0,0,0.7)]">
-          오늘의 미션 달성해주세요
-        </h3>
-      </div>
-
-      <div className="mb-4">
-        {data && data.length > 0 ? (
-          data?.map((schedule) => (
-            <div
-              key={schedule.id}
-              className="mb-4"
-              style={{ backgroundColor: hexToRgba(schedule.color, 0.05) }}
-            >
-              <div
-                onClick={() => handleScheduleClick(schedule.id)}
-                className={`p-4 rounded-lg cursor-pointer`}
-              >
-                <div className="flex justify-between items-center">
-                  <h4 className="font-semibold sm:text-[0.9rem] text-[0.8rem] max-w-[60%] truncate">
-                    {schedule.topic}
-                  </h4>
-                  <span
-                    className="sm:text-[0.9rem] text-[0.7rem] text-gray-500"
-                    style={{ color: schedule.color }}
-                  >
-                    {new Date(schedule.startTime).toLocaleTimeString()} -{" "}
-                    {new Date(schedule.endTime).toLocaleTimeString()}
-                  </span>
-                </div>
-              </div>
-
-              {selectedSchedule === schedule.id && schedule.mission && (
-                <div className="mt-2 pl-4">
-                  <ul className="mb-4">
-                    {schedule.mission.map((mission) => (
-                      <li
-                        key={mission.id}
-                        className="flex items-center mb-2 cursor-pointer justify-between"
-                      >
-                        <div
-                          className="flex items-center"
-                          onClick={() => toggleMission(mission.id)}
-                        >
-                          <FaStar
-                            className={`mr-2 text-[1.2rem] font-semibold`}
-                            style={{
-                              color:
-                                mission.clear ||
-                                newCompletedMissions.includes(mission.id)
-                                  ? schedule.color
-                                  : "rgba(0,0,0,0.1)",
-                            }}
-                          />
-                          <span className="sm:text-[0.9rem] text-[0.8rem] ml-2 max-w-[90%] truncate">
-                            {mission.detail}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => toggleCanceledMission(mission.id)}
-                          className={`ml-2 px-2 py-1 rounded text-sm ${
-                            canceledMissions.includes(mission.id)
-                              ? "bg-red-500 text-white"
-                              : "bg-[rgba(0,0,0,0.1)] text-gray-600"
-                          }`}
-                        >
-                          취소
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={handleSubmit}
-                    disabled={
-                      (newCompletedMissions.length === 0 &&
-                        canceledMissions.length === 0) ||
-                      submitMutation.isPending
-                    }
-                    className={`w-full flex justify-center items-center px-4 md:py-2 py-[7px] rounded text-[0.9rem] mt-[10px]`}
-                    style={{
-                      backgroundColor:
-                        newCompletedMissions.length > 0 ||
-                        canceledMissions.length > 0
-                          ? schedule.color
-                          : hexToRgba(schedule.color, 0.5),
-                      color:
-                        newCompletedMissions.length > 0 ||
-                        canceledMissions.length > 0
-                          ? "white"
-                          : "#6B7280",
-                      cursor:
-                        newCompletedMissions.length > 0 ||
-                        canceledMissions.length > 0
-                          ? "pointer"
-                          : "not-allowed",
-                    }}
-                  >
-                    {submitMutation.isPending ? "제출 중..." : "제출"}
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
-        ) : (
-          <NoMisson />
-        )}
-      </div>
-    </div>
+    <section className="mt-4 md:mt-[60px]" aria-label="오늘의 미션">
+      <header className="mb-4 flex items-center gap-2">
+        <Image src="/mission.png" alt="" width={40} height={40} />
+        <h3 className="text-lg font-semibold">오늘의 미션</h3>
+      </header>
+      {today.isError && (
+        <div className="mb-4 space-y-2">
+          <p role="alert">오늘의 미션을 불러오지 못했습니다.</p>
+          <button type="button" className="underline" onClick={() => void today.refetch()}>다시 시도</button>
+        </div>
+      )}
+      {!today.isError && schedules.length === 0 && <NoMisson />}
+      {schedules.map((schedule) => {
+        const start = parseScheduleDateTime(schedule.startTime);
+        const end = parseScheduleDateTime(schedule.endTime);
+        const timeFormat = isSameDay(start, end) ? "HH:mm" : "M/d HH:mm";
+        return (
+          <details key={schedule.id} className="mb-3 rounded-lg" style={{ backgroundColor: hexToRgba(schedule.color, 0.08) }}>
+            <summary className="cursor-pointer p-3">
+              <span className="ml-2 font-semibold">{schedule.topic}</span>
+              <span className="ml-2 text-sm text-slate-700">{format(start, timeFormat)} – {format(end, timeFormat)}</span>
+            </summary>
+            <ul className="space-y-2 px-4 pb-4">
+              {schedule.mission.map((item) => (
+                <li key={item.id}>
+                  <label className="flex min-w-0 cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selected[item.id] ?? item.clear}
+                      disabled={save.isPending}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setChanges((previous) => {
+                          const next = { ...previous };
+                          if (checked === item.clear) delete next[item.id];
+                          else next[item.id] = checked;
+                          return next;
+                        });
+                      }}
+                      className="mt-1"
+                    />
+                    <span className="break-words text-sm">{item.detail}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
+      {schedules.length > 0 && (
+        <button
+          type="button"
+          disabled={!hasChanges || save.isPending || today.isError}
+          onClick={() => save.mutate(selected)}
+          className="w-full rounded-lg bg-logoColor px-4 py-2 font-medium disabled:opacity-60"
+        >
+          {save.isPending ? "저장 중…" : "미션 변경 저장"}
+        </button>
+      )}
+    </section>
   );
 }
-
-export default Mission;
