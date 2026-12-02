@@ -1,20 +1,17 @@
 "use client";
 
 import * as React from "react";
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp";
 import { parseInviteCode, parseInviteInput } from "@/app/lib/inviteCode";
 import { joinGroup, openJoinedGroup } from "@/app/lib/joinGroup";
 
-export function InputOTPControlled({ onClose }: { onClose: () => void }) {
+export function JoinGroupForm({ onClose }: { onClose: () => void }) {
   const [value, setValue] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const errorId = React.useId();
+  const inputId = React.useId();
+  const hintId = React.useId();
   const code = parseInviteCode(value);
   const canSubmit = code !== null && !isSubmitting;
 
@@ -58,39 +55,40 @@ export function InputOTPControlled({ onClose }: { onClose: () => void }) {
   return (
     <form onSubmit={handleJoinGroup}>
       <div className="space-y-2 w-full flex flex-col items-center justify-center">
-        <InputOTP
+        <label htmlFor={inputId} className="sr-only">모임 초대 코드</label>
+        <input
+          id={inputId}
           ref={inputRef}
+          type="text"
           maxLength={6}
           pattern="[A-Za-z0-9]*"
           inputMode="text"
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
-          onPasteCapture={(event) => {
+          placeholder="A1B2C3"
+          onPaste={(event) => {
             event.preventDefault();
-            event.stopPropagation();
             pasteCode(event.clipboardData.getData("text/plain"));
           }}
-          aria-label="모임 초대 코드"
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
           disabled={isSubmitting}
           value={value}
-          onChange={(value) => {
-            setValue(value.toUpperCase());
+          onChange={(event) => {
+            const input = event.currentTarget;
+            if (!/^[a-z0-9]*$/i.test(input.value)) return;
+            const uppercase = input.value.toUpperCase();
+            if (uppercase !== input.value) {
+              const { selectionStart, selectionEnd } = input;
+              input.value = uppercase;
+              input.setSelectionRange(selectionStart, selectionEnd);
+            }
+            setValue(uppercase);
             setError(null);
           }}
-          className="w-full"
-        >
-          <InputOTPGroup className="w-full flex gap-2">
-            <InputOTPSlot index={0} className="border-[1px] border-logoColor" />
-            <InputOTPSlot index={1} className="border-[1px] border-logoColor" />
-            <InputOTPSlot index={2} className="border-[1px] border-logoColor" />
-            <InputOTPSlot index={3} className="border-[1px] border-logoColor" />
-            <InputOTPSlot index={4} className="border-[1px] border-logoColor" />
-            <InputOTPSlot index={5} className="border-[1px] border-logoColor" />
-          </InputOTPGroup>
-        </InputOTP>
-        <div className="text-center text-sm">영문 또는 숫자 6자리를 입력해 주세요.</div>
+          className="w-full rounded-lg border border-slate-300 px-3 py-3 text-center font-mono text-xl tracking-[0.3em] placeholder:text-slate-400"
+        />
+        <p id={hintId} className="text-center text-sm">영문 또는 숫자 6자리를 입력해 주세요.</p>
         <button
           type="button"
           onClick={handlePaste}

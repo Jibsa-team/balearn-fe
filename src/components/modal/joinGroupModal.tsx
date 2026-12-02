@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { IoMdClose } from "react-icons/io";
-import { InputOTPControlled } from "./joinGroupModal.input";
+import { JoinGroupForm } from "./joinGroupModal.input";
 
 interface JoinGroupModalProps {
   isOpen: boolean;
@@ -38,7 +38,7 @@ export default function JoinGroupModal({ isOpen, onClose }: JoinGroupModalProps)
               <IoMdClose className="text-2xl" aria-hidden="true" />
             </button>
           </header>
-          <InputOTPControlled onClose={onClose} />
+          <JoinGroupForm onClose={onClose} />
         </>
       )}
     </dialog>
