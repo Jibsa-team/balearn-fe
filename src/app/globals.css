@@ -31,10 +31,6 @@ body {
   font-weight: 500;
 }
 
-.rbc-timeslot-group > div:nth-child(2) {
-  display: none !important;
-}
-
 .rbc-off-range-bg {
   background-color: rgba(0, 0, 0, 0.03) !important;
 }
