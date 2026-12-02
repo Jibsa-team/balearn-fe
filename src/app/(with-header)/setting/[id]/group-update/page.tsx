@@ -5,7 +5,7 @@ import TextInput from "@/components/group/input/textInput";
 import React, { useEffect, useState } from "react";
 import GroupProfile from "./groupProfile";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardType } from "@/types/dashboard/dashboard";
@@ -30,7 +30,7 @@ const deleteTeam = async (teamId: string) => {
       method: "DELETE",
     }
   );
-  return response.json();
+  if (!response.ok) throw new Error("Unable to delete the group");
 };
 
 function Page() {
@@ -45,7 +45,6 @@ function Page() {
   const [originalImage, setOriginalImage] = useState<string | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const router = useRouter();
   const { id } = useParams();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -135,32 +134,14 @@ function Page() {
 
   const deleteTeamMutation = useMutation({
     mutationFn: () => deleteTeam(id as string),
-    onSuccess: async () => {
-      try {
-        const response = await fetchWithAuth(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/team/list`
-        );
-        const result = await response.json();
-
-        toast({
-          title: "모임 삭제 성공",
-          description: "모임이 성공적으로 삭제되었습니다.",
-          variant: "default",
-        });
-
-        queryClient.invalidateQueries({ queryKey: ["groupList"] });
-        queryClient.invalidateQueries({ queryKey: ["dashboardData"] });
-        queryClient.invalidateQueries({ queryKey: ["teamInfo"] });
-
-        if (result.result && result.result.length > 0) {
-          router.push(`/dashboard/${result.result[0].id}`);
-        } else {
-          router.push("/dashboard");
-        }
-      } catch (error) {
-        console.error("Error fetching team list:", error);
-        router.push("/dashboard");
-      }
+    onSuccess: () => {
+      toast({
+        title: "모임 삭제 성공",
+        description: "모임이 성공적으로 삭제되었습니다.",
+        variant: "default",
+      });
+      // Read the new membership list from the dashboard after deletion.
+      window.location.replace(new URL("/dashboard", window.location.origin));
     },
     onError: () => {
       toast({

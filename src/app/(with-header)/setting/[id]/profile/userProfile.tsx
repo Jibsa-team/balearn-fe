@@ -1,6 +1,5 @@
 "use client";
 
-import useAuthStore from "@/store/useAuthStore";
 import Image from "next/image";
 import { BsImageAlt } from "react-icons/bs";
 
@@ -9,11 +8,10 @@ type ProfileImage = File | null;
 interface GroupProfileProps {
   profileImage: ProfileImage;
   setProfileImage: React.Dispatch<React.SetStateAction<ProfileImage>>;
+  profileImageUrl?: string;
 }
 
-const UserProfile = ({ profileImage, setProfileImage }: GroupProfileProps) => {
-  const user = useAuthStore((state) => state.user);
-  const teamUser = useAuthStore((state) => state.teamUser);
+const UserProfile = ({ profileImage, setProfileImage, profileImageUrl }: GroupProfileProps) => {
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files ? e.target.files[0] : null;
@@ -21,8 +19,6 @@ const UserProfile = ({ profileImage, setProfileImage }: GroupProfileProps) => {
       setProfileImage(file);
     }
   };
-
-  const profileImageUrl = teamUser?.imgUrl || user?.profileImageUrl;
 
   return (
     <div className="w-full flex flex-col items-start mb-[20px] font-semibold">

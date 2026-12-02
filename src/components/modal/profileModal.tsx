@@ -31,7 +31,10 @@ const ProfileModal = ({ isOpen, onClose, onLogout, isLoggingOut }: ModalProps) =
           transition={{ duration: 0.2 }}
         >
           <button
-            onClick={() => router.push(`/setting/${id}/profile`)}
+            onClick={() => {
+              router.push(id ? `/setting/${id}/profile` : "/setting/profile");
+              onClose();
+            }}
             className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
           >
             <span>프로필 수정</span>

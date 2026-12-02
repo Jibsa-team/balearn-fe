@@ -1,23 +1,13 @@
 "use client";
 
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { groupListQuery } from "@/app/lib/groupListQuery";
+import useGroupStore from "@/store/useGroupStore";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
-import { GroupListDto, GroupListInfo } from "@/types/group/group";
+import { GroupListInfo } from "@/types/group/group";
 import { useRouter } from "next/navigation";
 import { Dispatch, SetStateAction } from "react";
 import { ClipLoader } from "react-spinners";
-
-const fetchGroups = async (): Promise<GroupListDto["result"]> => {
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/team/list`
-  );
-  if (!response.ok) {
-    throw new Error("그룹을 불러오는 중에 에러가 발생했습니다.");
-  }
-  const data: GroupListDto = await response.json();
-  return data.result;
-};
 
 function SidebarDropdown({
   setIsOpen,
@@ -28,15 +18,14 @@ function SidebarDropdown({
     data: groups,
     isLoading,
     isError,
-  } = useQuery({
-    queryKey: ["groupList"],
-    queryFn: fetchGroups,
-  });
+  } = useQuery(groupListQuery);
   const router = useRouter();
+  const setGroupId = useGroupStore((state) => state.setGroupId);
 
   const handleTeamClick =
     (group: GroupListInfo) => (event: React.MouseEvent<HTMLElement>) => {
       event.preventDefault();
+      setGroupId(group.id);
       router.push(`/dashboard/${group.id}`);
       setIsOpen(false);
     };

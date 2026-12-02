@@ -3,5 +3,5 @@
 import GroupEmpty from "@/components/empty/groupEmpty";
 
 export default function Home() {
-  return <GroupEmpty />;
+  return <GroupEmpty section="dashboard" />;
 }

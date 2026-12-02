@@ -7,7 +7,7 @@ const withPWA = withPWAInit({
     cleanupOutdatedCaches: true,
     runtimeCaching: [
       {
-        urlPattern: ({ url }) => /^\/(api|idp|oauth2|oauth|login|ws|dashboard|calendars|chat|files|achieve|setting)(\/|$)/.test(url.pathname),
+        urlPattern: ({ url }) => /^\/(api|idp|oauth2|oauth|login|invite|ws|dashboard|calendars|chat|files|achieve|setting)(\/|$)/.test(url.pathname),
         handler: "NetworkOnly",
       },
       ...runtimeCaching,

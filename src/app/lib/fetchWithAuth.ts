@@ -52,7 +52,11 @@ export async function getAccessToken(): Promise<string> {
   return isAccessTokenFresh(accessToken) ? accessToken : refreshAccessToken();
 }
 
-export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
+export const fetchWithAuth = async (
+  url: string,
+  options: RequestInit = {},
+  { redirectOnSessionExpired = true } = {},
+) => {
   const request = (token: string) => {
     const headers = new Headers(options.headers);
     headers.set("Authorization", `Bearer ${token}`);
@@ -69,7 +73,7 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
     const retryToken = current === token ? await refreshAccessToken() : await getAccessToken();
     return request(retryToken);
   } catch (error) {
-    if (error instanceof AuthSessionExpiredError && typeof window !== "undefined" &&
+    if (redirectOnSessionExpired && error instanceof AuthSessionExpiredError && typeof window !== "undefined" &&
         window.location.pathname !== "/" && !options.signal?.aborted) {
       window.location.replace(new URL("/", window.location.origin));
     }
