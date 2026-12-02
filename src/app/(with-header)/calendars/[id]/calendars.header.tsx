@@ -1,93 +1,38 @@
-import moment from "moment";
-import React from "react";
-import { View } from "react-big-calendar";
+import { addDays, addMonths, addWeeks, format, startOfISOWeek } from "date-fns";
 import { IoIosArrowBack, IoIosArrowForward } from "react-icons/io";
 
-interface CalendarsHeaderProps {
-  view: View;
-  currentDate: Date;
-  setCurrentDate: React.Dispatch<React.SetStateAction<Date>>;
-  setView: React.Dispatch<React.SetStateAction<View>>;
-  fetchEvents: (date: Date, view: View) => Promise<void>;
-}
+type ScheduleView = "week" | "month";
 
-function CalendarsHeader({
-  view,
-  currentDate,
-  setCurrentDate,
-  setView,
-  fetchEvents,
-}: CalendarsHeaderProps) {
-  const navigateToPrevious = () => {
-    const newDate =
-      view === "week"
-        ? moment(currentDate).subtract(1, "week").toDate()
-        : moment(currentDate).subtract(1, "month").toDate();
-    setCurrentDate(newDate);
-    fetchEvents(newDate, view);
-  };
-
-  const navigateToNext = () => {
-    const newDate =
-      view === "week"
-        ? moment(currentDate).add(1, "week").toDate()
-        : moment(currentDate).add(1, "month").toDate();
-    setCurrentDate(newDate);
-    fetchEvents(newDate, view);
-  };
-
-  const getHeaderText = () => {
-    if (view === "week") {
-      return `${moment(currentDate).format("YYYY.MM")}.${moment(currentDate)
-        .startOf("week")
-        .format("D")} ~ ${moment(currentDate).endOf("week").format("D")}`;
-    }
-    return moment(currentDate).format("YYYY.MM");
-  };
+export default function CalendarsHeader({ view, date, setDate, setView, onAdd }: {
+  view: ScheduleView;
+  date: Date;
+  setDate: (date: Date) => void;
+  setView: (view: ScheduleView) => void;
+  onAdd: () => void;
+}) {
+  const move = (direction: number) => setDate(view === "week" ? addWeeks(date, direction) : addMonths(date, direction));
+  const monday = startOfISOWeek(date);
+  const title = view === "week"
+    ? `${format(monday, "yyyy.MM.dd")} – ${format(addDays(monday, 6), "yyyy.MM.dd")}`
+    : format(date, "yyyy.MM");
+  const buttonClass = "rounded-lg border px-2.5 py-1.5 text-sm";
 
   return (
-    <div className="flex justify-between mb-4 items-center p-[10px]">
-      <div></div>
-      <div className="flex items-center">
-        <button
-          className="w-[28px] h-[28px] flex items-center justify-center rounded-full border border-gray-300 hover:bg-gray-100"
-          onClick={navigateToPrevious}
-        >
-          <IoIosArrowBack className="text-gray-500" />
+    <header className="flex flex-wrap items-center justify-between gap-2 p-2.5">
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label="이전 기간" className={buttonClass} onClick={() => move(-1)}>
+          <IoIosArrowBack aria-hidden="true" />
         </button>
-
-        <div className="sm:text-[1.2ren] text-[1rem] font-bold mx-[10px]">
-          {getHeaderText()}
-        </div>
-
-        <button
-          className="w-[28px] h-[28px] flex items-center justify-center rounded-full border border-gray-300 hover:bg-gray-100"
-          onClick={navigateToNext}
-        >
-          <IoIosArrowForward className="text-gray-500" />
+        <h1 className="text-sm font-semibold sm:text-base">{title}</h1>
+        <button type="button" aria-label="다음 기간" className={buttonClass} onClick={() => move(1)}>
+          <IoIosArrowForward aria-hidden="true" />
         </button>
       </div>
-
-      <div className="flex justify-center">
-        <button
-          className={`border border-gray-300 rounded-lg px-[16px] py-[4px] mr-2 ${
-            view === "week" ? "text-blue-500" : ""
-          }`}
-          onClick={() => setView("week")}
-        >
-          주간
-        </button>
-        <button
-          className={`border border-gray-300 rounded-lg px-[16px] py-[4px] ${
-            view === "month" ? "text-blue-500" : ""
-          }`}
-          onClick={() => setView("month")}
-        >
-          월간
-        </button>
+      <div className="flex gap-1.5">
+        <button type="button" className={buttonClass} aria-pressed={view === "week"} onClick={() => setView("week")}>주간</button>
+        <button type="button" className={buttonClass} aria-pressed={view === "month"} onClick={() => setView("month")}>월간</button>
+        <button type="button" className="rounded-lg bg-logoColor px-2.5 py-1.5 text-sm font-medium" onClick={onAdd}>일정 추가</button>
       </div>
-    </div>
+    </header>
   );
 }
-
-export default CalendarsHeader;

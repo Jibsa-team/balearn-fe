@@ -26,22 +26,11 @@ function CalendarMission({
   };
 
   const removeMission = (mission: Mission) => {
-    if (missions.length > 1) {
-      if (mission.id && mission.id > 0) {
-        setDeleteMissions((prev) => {
-          if (mission.id) {
-            return [...prev, mission.id];
-          }
-          return prev;
-        });
-      }
-
-      setMissions((prev) =>
-        prev.filter((m) =>
-          mission.id ? m.id !== mission.id : m.tempId !== mission.tempId
-        )
-      );
+    const { id, tempId } = mission;
+    if (id) {
+      setDeleteMissions((prev) => [...prev, id]);
     }
+    setMissions((prev) => prev.filter((m) => id ? m.id !== id : m.tempId !== tempId));
   };
 
   const updateMission = (mission: Mission, detail: string) => {
@@ -64,6 +53,7 @@ function CalendarMission({
       <div className="flex items-center justify-between mb-4">
         <span>미션 선택</span>
         <button
+          type="button"
           onClick={addMission}
           className="flex items-center text-sm text-gray-600 hover:text-gray-800"
         >
@@ -80,19 +70,20 @@ function CalendarMission({
           >
             <input
               type="text"
+              maxLength={255}
               value={mission.detail}
               onChange={(e) => updateMission(mission, e.target.value)}
               placeholder="미션을 입력해주세요"
               className="flex-1 p-2 sm:text-[0.9rem] text-[0.8rem] border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
-            {missions.length > 1 && (
-              <button
-                onClick={() => removeMission(mission)}
-                className="p-2 text-gray-400 hover:text-black"
-              >
-                <IoClose size={20} />
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="미션 삭제"
+              onClick={() => removeMission(mission)}
+              className="p-2 text-gray-500 hover:text-black"
+            >
+              <IoClose size={20} aria-hidden="true" />
+            </button>
           </div>
         ))}
       </div>

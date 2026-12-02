@@ -1,321 +1,127 @@
 "use client";
 
-import React, { useState } from "react";
-import { Calendar, momentLocalizer, SlotInfo, View } from "react-big-calendar";
+import { useState } from "react";
+import { addHours, format, parse, startOfWeek, setHours, startOfDay, getDay } from "date-fns";
+import { ko } from "date-fns/locale";
+import { Calendar, dateFnsLocalizer, type SlotInfo } from "react-big-calendar";
 import "react-big-calendar/lib/css/react-big-calendar.css";
-import { calendarTime } from "@/utils/calendar";
-import CanlendarSideModal from "@/components/calendar/sideModal";
-import { CreateEventDto, CustomEvent, EventDto } from "@/types/calendar/event";
-import { Goal } from "@/types/dashboard/dashboard";
-import { Mission } from "@/types/calendar/event";
 import { useParams } from "next/navigation";
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import moment from "moment-timezone";
-import { hexToRgba } from "@/app/lib/color";
-import CalendarsHeader from "./calendars.header";
-import { Days } from "@/types/calendar/day";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { hexToRgba } from "@/app/lib/color";
+import { scheduleJson, scheduleRequest } from "@/app/lib/scheduleApi";
+import { refreshScheduleQueries } from "@/app/lib/scheduleQueries";
 import { useToast } from "@/hooks/use-toast";
+import { parseScheduleDateTime, scheduleNow, schedulePeriod } from "@/utils/scheduleDate";
+import type { CreateEventDto, CustomEvent, EventDto } from "@/types/calendar/event";
+import CalendarsHeader from "./calendars.header";
+import ScheduleEditor, { type ScheduleDraft } from "@/components/calendar/scheduleEditor";
+import SchedulePanel from "@/components/calendar/sideModal";
 import SideModalEvent from "@/components/calendar/sideModal.event";
 
-const localizer = momentLocalizer(moment);
+const localizer = dateFnsLocalizer({
+  format, parse, startOfWeek, getDay,
+  locales: { ko: { ...ko, options: { weekStartsOn: 1, firstWeekContainsDate: 4 } } },
+});
 
-interface EventWithColor extends CustomEvent {
-  color?: string;
-}
-
-const daysInKorean: Days = {
-  Sun: "일",
-  Mon: "월",
-  Tue: "화",
-  Wed: "수",
-  Thu: "목",
-  Fri: "금",
-  Sat: "토",
-};
-
-const fetchCalendarEvents = async (
-  teamId: string,
-  date: Date,
-  view: View
-): Promise<CustomEvent[]> => {
-  const year = moment(date).year();
-  const month = moment(date).month() + 1;
-  const week = moment(date).isoWeek();
-
-  const endpoint =
-    view === "week"
-      ? `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/week/team/${teamId}`
-      : `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/month/team/${teamId}`;
-
-  const response = await fetchWithAuth(
-    `${endpoint}?year=${year}&month=${month}&week=${week}`,
-    {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error("일정 조회 실패");
-  }
-
-  const data = await response.json();
-
-  return data.result.map((event: EventDto) => ({
-    start: moment.utc(event.startTime).tz("Asia/Seoul", true).toDate(),
-    end: moment.utc(event.endTime).tz("Asia/Seoul", true).toDate(),
-    title: event.topic,
-    color: event.color,
-    id: event.id,
-  }));
-};
-
-const createCalendarEvent = async (
-  eventData: CreateEventDto
-): Promise<EventDto> => {
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/schedule/create`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(eventData),
-    }
-  );
-
-  const result = await response.json();
-
-  if (!response.ok || result.responseCode !== "SUCCESS") {
-    throw new Error(result.message || "이벤트 등록 실패");
-  }
-
-  return result;
-};
-
-const Page: React.FC = () => {
-  const [view, setView] = useState<View>("week");
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [selectDate, setSelectDate] = useState<Date>(new Date());
-  const [selectedStartTime, setSelectedStartTime] = useState<number>(0);
-  const [selectedEndTime, setSelectedEndTime] = useState<number>(0);
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [isOpenEvent, setIsOpenEvent] = useState<boolean>(false);
-  const [selectEventId, setSelectEventId] = useState<number>();
+export default function SchedulePage() {
   const { id } = useParams<{ id: string }>();
+  const [view, setView] = useState<"week" | "month">("week");
+  const [date, setDate] = useState(scheduleNow);
+  const [draft, setDraft] = useState<ScheduleDraft | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const period = schedulePeriod(date, view);
 
-  const { data: events = [] } = useQuery({
-    queryKey: ["events", id, moment(currentDate).format("YYYY-MM-DD"), view],
-    queryFn: () => fetchCalendarEvents(id as string, currentDate, view),
+  const events = useQuery({
+    queryKey: ["events", id, view, period],
+    queryFn: ({ signal }) => scheduleRequest<EventDto[]>(`schedule/${view}/team/${id}?${period}`, "일정을 불러오지 못했습니다.", { signal }),
+    select: (data): CustomEvent[] => data.map(({ id, startTime, endTime, topic, color }) => ({
+      id, start: parseScheduleDateTime(startTime), end: parseScheduleDateTime(endTime), title: topic, color,
+    })),
+    refetchOnWindowFocus: true,
+    staleTime: 30_000,
   });
 
-  const createEventMutation = useMutation({
-    mutationFn: (eventData: CreateEventDto) => createCalendarEvent(eventData),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["events"] });
-      queryClient.invalidateQueries({ queryKey: ["weeklyStudy", id] });
-      toast({
-        title: "일정 등록 성공",
-        description: "일정이 성공적으로 등록되었습니다.",
-        variant: "default",
-      });
-      setIsOpen(false);
+  const create = useMutation({
+    mutationFn: (fields: CreateEventDto) => scheduleRequest(
+      "schedule/create", "일정을 등록하지 못했습니다.", scheduleJson("POST", fields),
+    ),
+    onSuccess: async () => {
+      await refreshScheduleQueries(queryClient, id);
+      setDraft(null);
+      toast({ title: "일정 등록 성공" });
     },
-    onError: (error: Error) => {
-      toast({
-        title: "일정 등록 실패",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
+    onError: (error) => toast({ title: "일정 등록 실패", description: error.message, variant: "destructive" }),
   });
 
-  const handleSelectSlot = (slotInfo: SlotInfo) => {
-    const startTime = new Date(slotInfo.slots[0]).getHours();
-    const endTime = new Date(
-      slotInfo.slots[slotInfo.slots.length - 1]
-    ).getHours();
-    setSelectedStartTime(startTime);
-    setSelectedEndTime(endTime);
-    setSelectDate(slotInfo.start);
-    setIsOpen((prev) => !prev);
-    setIsOpenEvent(false);
-  };
-
-  const handleSelectEvent = async (event: EventWithColor) => {
-    setIsOpenEvent(true);
-    setSelectEventId(event.id);
-    setIsOpen(false);
-  };
-
-  const handleAddEvent = (
-    selectedGoal: Goal,
-    startDate: Date,
-    endDate: Date,
-    startTime: number,
-    endTime: number,
-    color: string,
-    missions: Mission[],
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    deleteMissions: number[]
-  ) => {
-    const formatDateTime = (date: Date, time: number) => {
-      const hours = time;
-      const minutes = 0;
-
-      const combinedDate = new Date(date);
-      combinedDate.setHours(hours, minutes, 0, 0);
-
-      return moment(combinedDate).format("YYYY-MM-DDTHH:mm:ss");
-    };
-
-    const newEvent = {
-      teamId: id,
-      address: "string",
-      startTime: formatDateTime(startDate, startTime),
-      endTime: formatDateTime(endDate, endTime),
-      topic: selectedGoal.detail,
-      color,
-      missions: missions.map((mission) => ({
-        detail: mission.detail,
-      })),
-    };
-
-    createEventMutation.mutate(newEvent);
-  };
-
-  const handleRangeChange = (
-    range: Date[] | { start: Date; end: Date },
-    viewType?: View
-  ) => {
-    let targetDate: Date;
-    if (Array.isArray(range)) {
-      targetDate = range[0];
-    } else {
-      targetDate = range.start;
-    }
-    setCurrentDate(targetDate);
-    if (viewType) setView(viewType);
-  };
-
-  const handleNavigate = (date: Date) => {
-    setCurrentDate(date);
+  const openDraft = (selection?: SlotInfo) => {
+    const wholeDay = selection && +selection.start === +startOfDay(selection.start) &&
+      +selection.end === +startOfDay(selection.end);
+    const timed = view === "week" && selection && !wholeDay;
+    const start = timed ? selection.start : setHours(startOfDay(selection?.start ?? date), 9);
+    const end = timed && selection.end > start ? selection.end : addHours(start, 1);
+    setSelectedEvent(null);
+    setDraft({ start, end });
   };
 
   return (
-    <div className="w-full bg-white flex">
-      <div className="w-full">
-        <CalendarsHeader
-          view={view}
-          currentDate={currentDate}
-          setCurrentDate={setCurrentDate}
-          setView={setView}
-          fetchEvents={() =>
-            queryClient.invalidateQueries({ queryKey: ["events"] })
-          }
-        />
-        <Calendar<EventWithColor, object>
-          localizer={localizer}
-          events={events}
-          onRangeChange={handleRangeChange}
-          defaultView={view}
-          culture="ko"
-          view={view}
-          onView={(newView) => setView(newView)}
-          selectable
-          date={currentDate}
-          onNavigate={handleNavigate}
-          onSelectSlot={handleSelectSlot}
-          onSelectEvent={handleSelectEvent}
-          style={{
-            height: "calc(100vh - 140px)",
-            width: "100%",
-          }}
-          toolbar={false}
-          formats={{
-            timeGutterFormat: (date) => calendarTime(moment(date).hour()),
-            dayFormat: (date) => {
-              const day = moment(date).format("ddd");
-              return `${daysInKorean[day]}`;
-            },
-            weekdayFormat: (date) => {
-              const day = moment(date).format("ddd");
-              return daysInKorean[day];
-            },
-          }}
-          step={30}
-          timeslots={4}
-          components={{
-            // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-            timeSlotWrapper: (props: React.PropsWithChildren<{}>) => (
-              <div
-                {...props}
-                style={{
-                  color: "#ADB8CC",
-                  fontWeight: "600",
-                  display: "flex",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  minWidth: "34.59px",
-                }}
-                className="h-[40px] md:[80px] text-[0.6rem] md:text-[0.8rem]"
-              >
-                {props.children}
-              </div>
-            ),
-          }}
-          eventPropGetter={(event: EventWithColor) => ({
-            style: {
-              backgroundColor: hexToRgba(event.color as string, 0.07),
-              border: "none",
-              borderLeft: `4px solid ${event.color}`,
-              color: event.color,
-              fontWeight: "bold",
-            },
-          })}
-          dayPropGetter={(date) => {
-            const isToday = moment(date).isSame(new Date(), "day");
-            if (view === "month") {
-            }
-
-            if (view === "week") {
-            }
-
-            if (isToday) {
-              return {
-                style: {
-                  backgroundColor: "transparent",
-                  border: "none",
-                },
-              };
-            }
-
-            return {};
-          }}
-        />
-      </div>
-      <CanlendarSideModal
-        isOpen={isOpen}
-        setIsOpen={setIsOpen}
-        selectDate={selectDate}
+    <section className="min-w-0 w-full bg-white">
+      <CalendarsHeader view={view} date={date} setDate={setDate} setView={setView} onAdd={() => openDraft()} />
+      {events.isError && (
+        <div className="flex items-center gap-3 px-4 py-2">
+          <p role="alert">일정을 불러오지 못했습니다.</p>
+          <button type="button" className="underline" onClick={() => void events.refetch()}>다시 시도</button>
+        </div>
+      )}
+      {events.isPending && <p role="status" className="px-4 py-2">일정을 불러오는 중입니다.</p>}
+      <Calendar<CustomEvent>
+        localizer={localizer}
+        culture="ko"
+        events={events.data ?? []}
+        views={["week", "month"]}
         view={view}
-        handleAddEvent={handleAddEvent}
-        isLoading={createEventMutation.isPending}
-        selectedStartTime={selectedStartTime as number}
-        selectedEndTime={selectedEndTime as number}
+        onView={(next) => { if (next === "week" || next === "month") setView(next); }}
+        date={date}
+        onNavigate={setDate}
+        getNow={scheduleNow}
+        selectable
+        onSelectSlot={openDraft}
+        onSelectEvent={(event) => {
+          setDraft(null);
+          setSelectedEvent(event.id);
+        }}
+        toolbar={false}
+        step={30}
+        timeslots={2}
+        style={{ height: "calc(100dvh - 145px)", minHeight: 280 }}
+        formats={{ timeGutterFormat: "HH:mm", dayFormat: "d일 (eee)", eventTimeRangeFormat: ({ start, end }) => `${format(start, "HH:mm")} – ${format(end, "HH:mm")}` }}
+        eventPropGetter={({ color }) => ({
+          style: {
+            backgroundColor: hexToRgba(color || "#64748B", 0.09),
+            border: "none",
+            borderLeft: `4px solid ${color || "#64748B"}`,
+            color: color || "#334155",
+            fontWeight: "bold",
+          },
+        })}
       />
-      <SideModalEvent
-        isOpen={isOpenEvent}
-        onClose={() => setIsOpenEvent(false)}
-        eventId={selectEventId}
-      />
-    </div>
+      {draft && (
+        <SchedulePanel title="일정 추가" onClose={() => setDraft(null)}>
+          <ScheduleEditor
+            key={`${+draft.start}-${+draft.end}`}
+            initial={draft}
+            onSave={({ startTime, endTime, topic, color, missions }) => create.mutate({
+              startTime, endTime, topic, color, missions, teamId: id, address: "",
+            })}
+            saving={create.isPending}
+            submitLabel="추가하기"
+          />
+        </SchedulePanel>
+      )}
+      {selectedEvent !== null && (
+        <SideModalEvent key={selectedEvent} eventId={selectedEvent} teamId={id} onClose={() => setSelectedEvent(null)} />
+      )}
+    </section>
   );
-};
-
-export default Page;
+}

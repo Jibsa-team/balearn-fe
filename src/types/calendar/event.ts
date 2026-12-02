@@ -1,8 +1,8 @@
 export interface EventDto {
   id: number;
   address: string;
-  startTime: Date;
-  endTime: Date;
+  startTime: string;
+  endTime: string;
   topic: string;
   color: string;
 }
@@ -16,8 +16,8 @@ export interface Mission {
 export interface CurEventDto {
   id: number;
   address: string;
-  startTime: Date;
-  endTime: Date;
+  startTime: string;
+  endTime: string;
   topic: string;
   color: string;
   mission: Mission[];
@@ -39,12 +39,13 @@ export interface CreateEventDto {
 export interface UpdateEventDto {
   id?: number;
   teamId?: string | string[];
-  address: string;
+  address?: string;
   startTime: string;
   endTime: string;
   topic: string;
   color: string;
   missions: {
+    id?: number;
     detail: string;
   }[];
   deleteMissions: number[];

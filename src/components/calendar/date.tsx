@@ -1,53 +1,43 @@
-import React from "react";
-import { DatePicker } from "./datePicker";
-import { TimePicker } from "./timePicker";
+import { format, parseISO } from "date-fns";
+import { useId } from "react";
 
-function CalendarDate({
-  setStartDate,
-  setEndDate,
-  startDate,
-  endDate,
-  setStartTime,
-  setEndTime,
-  startTime,
-  endTime,
+export default function CalendarDate({
+  label,
+  date,
+  time,
+  setDate,
+  setTime,
 }: {
-  view: string;
-  setStartDate: React.Dispatch<React.SetStateAction<Date | undefined>>;
-  setEndDate: React.Dispatch<React.SetStateAction<Date | undefined>>;
-  setStartTime: React.Dispatch<React.SetStateAction<number>>;
-  setEndTime: React.Dispatch<React.SetStateAction<number>>;
-  startDate: Date | undefined;
-  endDate: Date | undefined;
-  startTime: number;
-  endTime: number;
+  label: string;
+  date: Date | undefined;
+  time: string;
+  setDate: (date: Date | undefined) => void;
+  setTime: (time: string) => void;
 }) {
-  return (
-    <div>
-      <div className="w-full">
-        <div className="mb-[10px]">날짜 선택</div>
-        <div className="mb-[10px] flex sm:flex-row flex-col sm:items-center items-start justify-between">
-          <div className="mr-[10px] md:text-[0.9rem] text-[0.8rem] font-semibold w-[40px]">
-            시작
-          </div>
-          <div className="flex sm:items-center sm:justify-normal justify-between sm:w-[85%] w-full">
-            <DatePicker date={startDate} setDate={setStartDate} />
-            <TimePicker setTime={setStartTime} time={startTime} />
-          </div>
-        </div>
+  const id = useId();
+  const fieldClass = "min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-2 text-sm";
 
-        <div className="mb-[10px] flex sm:flex-row flex-col sm:items-center items-start justify-between">
-          <div className="mr-[10px] md:text-[0.9rem] text-[0.8rem] font-semibold w-[40px]">
-            종료
-          </div>
-          <div className="flex sm:items-center sm:justify-normal justify-between sm:w-[85%] w-full">
-            <DatePicker date={endDate} setDate={setEndDate} />
-            <TimePicker setTime={setEndTime} time={endTime} />
-          </div>
-        </div>
-      </div>
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-8 shrink-0 text-sm font-medium">{label}</span>
+      <label htmlFor={id + "-date"} className="sr-only">{label} 날짜</label>
+      <input
+        id={id + "-date"}
+        className={fieldClass}
+        type="date"
+        value={date ? format(date, "yyyy-MM-dd") : ""}
+        onChange={(event) => setDate(event.target.value ? parseISO(event.target.value) : undefined)}
+        required
+      />
+      <label htmlFor={id + "-time"} className="sr-only">{label} 시간</label>
+      <input
+        id={id + "-time"}
+        className={fieldClass}
+        type="time"
+        value={time}
+        onChange={(event) => setTime(event.target.value)}
+        required
+      />
     </div>
   );
 }
-
-export default CalendarDate;

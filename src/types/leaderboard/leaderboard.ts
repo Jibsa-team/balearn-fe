@@ -16,7 +16,7 @@ export interface MissionDto {
   createdBy: number;
   modifiedAt: string;
   modifiedBy: number;
-  clear: false;
+  clear: boolean;
 }
 
 export interface TodayGoalDto {
