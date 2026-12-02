@@ -1,6 +1,5 @@
 "use client";
 
-import useAuthStore from "@/store/useAuthStore";
 import { Client } from "@stomp/stompjs";
 import { useParams } from "next/navigation";
 import React, { useState } from "react";
@@ -18,24 +17,21 @@ export default function ChatMessageInput({
   setConnectionError,
 }: ChatMessageInputProps) {
   const [newMessage, setNewMessage] = useState("");
-  const { accessToken: token } = useAuthStore.getState();
   const { id } = useParams();
 
   // 메시지 전송 처리
-  const handleSendMessage = async (e: React.FormEvent) => {
+  const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!newMessage.trim() || !isConnected || !clientRef.current) {
+    const client = clientRef.current;
+    if (!newMessage.trim() || !isConnected || !client?.connected) {
       return;
     }
 
     try {
-      await clientRef.current.publish({
+      client.publish({
         destination: `/pub/api/chat/send/${id}`,
         body: JSON.stringify({ message: newMessage.trim() }),
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
 
       setNewMessage("");

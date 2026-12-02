@@ -2,6 +2,7 @@ import withPWAInit, { runtimeCaching } from "@ducanh2912/next-pwa";
 
 const withPWA = withPWAInit({
   dest: "public",
+  reloadOnOnline: false,
   workboxOptions: {
     cleanupOutdatedCaches: true,
     runtimeCaching: [
