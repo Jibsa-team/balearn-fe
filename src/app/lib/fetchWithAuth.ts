@@ -1,83 +1,78 @@
 import useAuthStore from "@/store/useAuthStore";
+import type { LoginToken } from "@/types/login/login";
+import { isAccessTokenFresh } from "./isAccessTokenFresh";
 
-const reissueToken = async () => {
-  const setAccessToken = useAuthStore.getState().setAccessToken;
-
-  try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/auth/reissue`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-      }
-    );
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        useAuthStore.getState().clearAccessToken();
-        useAuthStore.getState().clearUser();
-        window.location.href = "/login";
-      }
-      return false;
-    }
-
-    const data: { result: { accessToken: string; expirationTime: number } } =
-      await response.json();
-
-    if (data.result.accessToken && data.result.expirationTime) {
-      setAccessToken(data.result.accessToken, data.result.expirationTime);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.error("Error reissuing token:", error);
-    return false;
+export class AuthSessionExpiredError extends Error {
+  constructor() {
+    super("Login is required");
+    this.name = "AuthSessionExpiredError";
   }
-};
+}
 
-export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
-  const { expirationTime, accessToken } = useAuthStore.getState();
+let pendingRefresh: Promise<string> | undefined;
 
-  const THRESHOLD_SECONDS = 10;
-
-  if (!accessToken || (expirationTime && expirationTime <= THRESHOLD_SECONDS)) {
-    const success = await reissueToken();
-    if (!success) {
-      throw new Error("Failed to reissue token");
-    }
-  }
-
-  const updatedAccessToken = useAuthStore.getState().accessToken;
-
-  const headers = {
-    ...options.headers,
-    Authorization: `Bearer ${updatedAccessToken}`,
-  };
-
-  const response = await fetch(url, {
-    ...options,
-    headers,
+async function requestAccessToken(): Promise<string> {
+  const previousToken = useAuthStore.getState().accessToken;
+  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/reissue`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     credentials: "include",
   });
+  const data: { result?: LoginToken; responseCode?: string } | null =
+    await response.json().catch(() => null);
 
-  if (response.status === 401) {
-    const success = await reissueToken();
-    if (success) {
-      const retryToken = useAuthStore.getState().accessToken;
-      const retryHeaders = {
-        ...options.headers,
-        Authorization: `Bearer ${retryToken}`,
-      };
-      return fetch(url, {
-        ...options,
-        headers: retryHeaders,
-        credentials: "include",
-      });
-    } else {
-      throw new Error("Token refresh failed");
-    }
+  const current = useAuthStore.getState();
+  if (current.accessToken !== previousToken) {
+    if (current.accessToken) return current.accessToken;
+    throw new AuthSessionExpiredError();
   }
 
-  return response;
+  if (response.status === 401 || (response.status === 400 && data?.responseCode === "TOKEN_400")) {
+    current.clearSession();
+    throw new AuthSessionExpiredError();
+  }
+
+  const token = data?.result;
+  if (!response.ok || !token?.accessToken || !Number.isFinite(token.expirationTime)) {
+    throw new Error("Failed to renew the access token");
+  }
+  current.setAccessToken(token.accessToken, token.expirationTime);
+  return token.accessToken;
+}
+
+function refreshAccessToken(): Promise<string> {
+  pendingRefresh ??= requestAccessToken().finally(() => {
+    pendingRefresh = undefined;
+  });
+  return pendingRefresh;
+}
+
+export async function getAccessToken(): Promise<string> {
+  const { accessToken } = useAuthStore.getState();
+  return isAccessTokenFresh(accessToken) ? accessToken : refreshAccessToken();
+}
+
+export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
+  const request = (token: string) => {
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return fetch(url, { ...options, headers, credentials: "include" });
+  };
+
+  try {
+    const token = await getAccessToken();
+    const response = await request(token);
+    if (response.status !== 401) return response;
+
+    const current = useAuthStore.getState().accessToken;
+    if (!current) throw new AuthSessionExpiredError();
+    const retryToken = current === token ? await refreshAccessToken() : await getAccessToken();
+    return request(retryToken);
+  } catch (error) {
+    if (error instanceof AuthSessionExpiredError && typeof window !== "undefined" &&
+        window.location.pathname !== "/" && !options.signal?.aborted) {
+      window.location.replace(new URL("/", window.location.origin));
+    }
+    throw error;
+  }
 };

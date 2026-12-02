@@ -5,7 +5,7 @@ import { Client, IMessage } from "@stomp/stompjs";
 import { ChatDto } from "@/types/chat/chat";
 import useAuthStore from "@/store/useAuthStore";
 import { useParams } from "next/navigation";
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { AuthSessionExpiredError, fetchWithAuth, getAccessToken } from "@/app/lib/fetchWithAuth";
 
 const SOCKET_URL = `${process.env.NEXT_PUBLIC_API_URL}/ws`;
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -40,7 +40,7 @@ function ChatMessageList({
   const [messages, setMessages] = useState<ChatDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const { accessToken: token, teamUser } = useAuthStore.getState();
+  const teamUser = useAuthStore((state) => state.teamUser);
   const { id } = useParams();
   const scrollHeightBeforeUpdate = useRef<number>(0);
   const isNewMessage = useRef<boolean>(false);
@@ -95,14 +95,31 @@ function ChatMessageList({
       setMessages((previous) => mergeMessages(previous, page));
       setHasMore(page.length === PAGE_SIZE);
     }).catch(() => {
-      if (!initial.signal.aborted) setConnectionError("채팅 내역을 불러오는데 실패했습니다.");
+      if (!initial.signal.aborted) setConnectionError("채팅 내역을 불러오지 못했습니다.");
     });
     let recovery: AbortController | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
     const client = new Client({
       webSocketFactory: () => new SockJS(SOCKET_URL),
+      connectionTimeout: 10000,
       reconnectDelay: 2000,
-      connectHeaders: {
-        Authorization: `Bearer ${token}`,
+      beforeConnect: async () => {
+        try {
+          const token = await getAccessToken();
+          client.connectHeaders = { Authorization: `Bearer ${token}` };
+        } catch (error) {
+          if (disposed) return;
+          await client.deactivate();
+          if (disposed) return;
+
+          if (error instanceof AuthSessionExpiredError) {
+            setConnectionError("로그인이 만료되었습니다. 다시 로그인해 주세요.");
+            return;
+          }
+          setConnectionError("채팅에 다시 연결하는 중입니다.");
+          retry = setTimeout(() => client.activate(), client.reconnectDelay);
+        }
       },
       onConnect: async () => {
         console.log("웹소켓 연결 성공!");
@@ -151,12 +168,10 @@ function ChatMessageList({
       onWebSocketClose: () => {
         recovery?.abort();
         setIsConnected(false);
+        setConnectionError("채팅에 다시 연결하는 중입니다.");
       },
-      onStompError: (frame) => {
-        console.error("STOMP 에러:", frame);
-        setConnectionError(
-          `연결 오류: ${frame.headers?.message || "알 수 없는 오류"}`
-        );
+      onStompError: () => {
+        setConnectionError("채팅 연결을 다시 확인하고 있습니다.");
       },
     });
 
@@ -164,13 +179,15 @@ function ChatMessageList({
     client.activate();
 
     return () => {
+      disposed = true;
+      clearTimeout(retry);
       initial.abort();
       recovery?.abort();
       client.onWebSocketClose = () => {};
       void client.deactivate();
       if (clientRef.current === client) clientRef.current = null;
     };
-  }, [id, token, clientRef, setConnectionError, setIsConnected]);
+  }, [id, clientRef, setConnectionError, setIsConnected]);
 
   useEffect(() => {
     if (!chatContainerRef.current) return;
