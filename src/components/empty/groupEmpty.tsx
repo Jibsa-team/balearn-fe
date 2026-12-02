@@ -32,7 +32,6 @@ export default function GroupEmpty({ section }: { section: keyof typeof groupSec
       <JoinGroupModal
         isOpen={showJoinModal}
         onClose={() => setShowJoinModal(false)}
-        sidebarModalClose={setShowJoinModal}
       />
     </section>
   );

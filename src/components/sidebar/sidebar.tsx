@@ -87,7 +87,6 @@ function Sidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
       <JoinGroupModal
         isOpen={isJoinModalOpen}
         onClose={handleCloseModal}
-        sidebarModalClose={setIsJoinModalOpen}
       />
     </>
   );

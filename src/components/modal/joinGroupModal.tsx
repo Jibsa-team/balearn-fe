@@ -1,61 +1,46 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { Dispatch, SetStateAction } from "react";
+import { useEffect, useId, useRef } from "react";
 import { IoMdClose } from "react-icons/io";
 import { InputOTPControlled } from "./joinGroupModal.input";
 
 interface JoinGroupModalProps {
   isOpen: boolean;
   onClose: () => void;
-  sidebarModalClose: Dispatch<SetStateAction<boolean>>;
 }
 
-const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
-  isOpen,
-  onClose,
-  sidebarModalClose,
-}) => {
-  const modalVariants = {
-    hidden: { opacity: 0, scale: 0.8 },
-    visible: { opacity: 1, scale: 1, transition: { duration: 0 } },
-  };
+export default function JoinGroupModal({ isOpen, onClose }: JoinGroupModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
 
   return (
-    <AnimatePresence>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="m-auto w-[92vw] max-w-sm rounded-xl bg-white p-6 shadow-2xl backdrop:bg-black/40"
+    >
       {isOpen && (
-        <motion.div
-          className="fixed inset-0 flex items-center justify-center  bg-opacity-50 z-50"
-          initial="hidden"
-          animate="visible"
-          exit="hidden"
-          variants={modalVariants}
-        >
-          <motion.div
-            className="bg-white rounded-xl p-6 md:w-[400px] w-[300px] shadow-2xl"
-            initial={{ scale: 0.8 }}
-            animate={{ scale: 1 }}
-            exit={{ scale: 0.8, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <header className="flex justify-between items-center mb-[20px]">
-              <h2
-                className="sm:text-[1.1rem] text-[1rem]
-               font-semibold text-center"
-              >
-                전달받은 코드를 입력해주세요
-              </h2>
-              <IoMdClose
-                onClick={onClose}
-                className="text-2xl cursor-pointer"
-              />
-            </header>
-            <InputOTPControlled sidebarModalClose={sidebarModalClose} />
-          </motion.div>
-        </motion.div>
+        <>
+          <header className="mb-5 flex items-center justify-between gap-3">
+            <h2 id={titleId} className="text-base font-semibold sm:text-lg">모임 초대 코드 입력</h2>
+            <button type="button" aria-label="닫기" onClick={onClose}>
+              <IoMdClose className="text-2xl" aria-hidden="true" />
+            </button>
+          </header>
+          <InputOTPControlled onClose={onClose} />
+        </>
       )}
-    </AnimatePresence>
+    </dialog>
   );
-};
-
-export default JoinGroupModal;
+}
