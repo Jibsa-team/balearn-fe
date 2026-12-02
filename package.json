@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint src",
-    "test": "node --test tests/join-group.test.mjs tests/access-token.test.mjs"
+    "test": "node --test tests/join-group.test.mjs tests/access-token.test.mjs tests/chat-message-key.test.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

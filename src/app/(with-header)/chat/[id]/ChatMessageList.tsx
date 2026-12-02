@@ -6,13 +6,14 @@ import { ChatDto } from "@/types/chat/chat";
 import useAuthStore from "@/store/useAuthStore";
 import { useParams } from "next/navigation";
 import { AuthSessionExpiredError, fetchWithAuth, getAccessToken } from "@/app/lib/fetchWithAuth";
+import { chatMessageKey } from "./chatMessageKey";
 
 const SOCKET_URL = `${process.env.NEXT_PUBLIC_API_URL}/ws`;
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 const PAGE_SIZE = 50;
 
 function mergeMessages(existing: ChatDto[], incoming: ChatDto[]) {
-  const messages = new Map([...existing, ...incoming].map((message) => [message.id, message]));
+  const messages = new Map([...existing, ...incoming].map((message) => [chatMessageKey(message), message]));
   return [...messages.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
@@ -151,7 +152,7 @@ function ChatMessageList({
               setHasMore(page.length === PAGE_SIZE);
             }
             if (!lastSeen || !next || next === cursor || page.length < PAGE_SIZE ||
-                page.some((message) => message.id === lastSeen.id) || next < lastSeen.createdAt) break;
+                page.some((message) => chatMessageKey(message) === chatMessageKey(lastSeen)) || next < lastSeen.createdAt) break;
             cursor = next;
           }
         } catch (error) {
@@ -215,7 +216,7 @@ function ChatMessageList({
     >
       {messages.map((msg) =>
         msg.sender.id !== teamUser?.id ? (
-          <div key={msg.id} className="flex flex-col gap-1 mb-4 animate-fade-in">
+          <div key={chatMessageKey(msg)} className="flex flex-col gap-1 mb-4 animate-fade-in">
             <div className="flex items-start gap-3">
               <div className="w-[30px] h-[30px] relative flex-shrink-0">
                 <Image
@@ -240,7 +241,7 @@ function ChatMessageList({
             </span>
           </div>
         ) : (
-          <div className="flex flex-col items-end mb-4 animate-fade-in" key={msg.id}>
+          <div className="flex flex-col items-end mb-4 animate-fade-in" key={chatMessageKey(msg)}>
             <div className="w-full flex flex-col items-end">
               <span className="sm:text-[1rem] text-[0.9rem] bg-logoColor text-white px-4 py-2 rounded-2xl shadow-sm max-w-[80%] break-words">
                 {msg.message}
