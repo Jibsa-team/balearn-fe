@@ -5,8 +5,7 @@ import TextInput from "@/components/group/input/textInput";
 import React, { useEffect, useState } from "react";
 import GroupProfile from "./groupProfile";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { groupListQuery } from "@/app/lib/groupListQuery";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardType } from "@/types/dashboard/dashboard";
@@ -31,7 +30,7 @@ const deleteTeam = async (teamId: string) => {
       method: "DELETE",
     }
   );
-  return response.json();
+  if (!response.ok) throw new Error("Unable to delete the group");
 };
 
 function Page() {
@@ -46,7 +45,6 @@ function Page() {
   const [originalImage, setOriginalImage] = useState<string | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const router = useRouter();
   const { id } = useParams();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -136,19 +134,14 @@ function Page() {
 
   const deleteTeamMutation = useMutation({
     mutationFn: () => deleteTeam(id as string),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast({
         title: "모임 삭제 성공",
         description: "모임이 성공적으로 삭제되었습니다.",
         variant: "default",
       });
-      queryClient.setQueryData(groupListQuery.queryKey, (groups) =>
-        groups?.filter((group) => String(group.id) !== id),
-      );
-      router.replace("/dashboard");
-      await queryClient.invalidateQueries({ queryKey: groupListQuery.queryKey });
-      void queryClient.invalidateQueries({ queryKey: ["dashboardData"] });
-      void queryClient.invalidateQueries({ queryKey: ["teamInfo"] });
+      // Read the new membership list from the dashboard after deletion.
+      window.location.replace(new URL("/dashboard", window.location.origin));
     },
     onError: () => {
       toast({
