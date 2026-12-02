@@ -7,10 +7,7 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { groupListQuery } from "@/app/lib/groupListQuery";
 import useGroupStore from "@/store/useGroupStore";
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { readJoinGroupResponse } from "./joinGroupResponse";
 
 interface JoinInputProps {
@@ -22,8 +19,6 @@ export function InputOTPControlled({ sidebarModalClose }: JoinInputProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const errorId = React.useId();
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const setGroupId = useGroupStore((state) => state.setGroupId);
   const canSubmit = /^[a-z0-9]{6}$/i.test(value) && !isSubmitting;
 
@@ -49,9 +44,9 @@ export function InputOTPControlled({ sidebarModalClose }: JoinInputProps) {
       }
 
       setGroupId(result.teamId);
-      await queryClient.invalidateQueries({ queryKey: groupListQuery.queryKey });
-      router.push(`/dashboard/${result.teamId}`);
       sidebarModalClose(false);
+      // Start the dashboard with a fresh membership list after the join.
+      window.location.assign(new URL(`/dashboard/${result.teamId}`, window.location.origin));
     } catch {
       setError("연결 상태를 확인한 뒤 다시 시도해 주세요.");
     } finally {
