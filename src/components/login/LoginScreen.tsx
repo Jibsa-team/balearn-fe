@@ -1,6 +1,5 @@
 "use client";
 
-import { useViewport } from "@/hooks/useViewport";
 import { rememberInviteLogin } from "@/app/lib/inviteLogin";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,7 +9,6 @@ const loginProviders = (process.env.NEXT_PUBLIC_LOGIN_PROVIDERS ?? "kakao,google
   .split(",").map((provider) => provider.trim());
 
 export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
-  useViewport();
   const [error, setError] = useState<string | null>(null);
   const startLogin = (provider: string) => {
     try {
@@ -25,11 +23,8 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
   };
 
   return (
-    <div
-      className="w-full flex justify-center items-center bg-white"
-      style={{ height: "calc(var(--vh, 1vh) * 100)" }}
-    >
-      <div className="flex flex-col justify-between bg-white rounded-xl sm:border sm:border-gray-100 w-full md:w-auto md:min-w-[400px] h-full p-[30px] shadow-xl">
+    <div className="flex min-h-dvh w-full items-center justify-center bg-white px-4 py-4 sm:px-6 sm:py-8">
+      <div className="flex w-full max-w-md flex-col gap-4 rounded-xl bg-white px-4 py-4 sm:gap-6 sm:border sm:border-gray-100 sm:p-8 sm:shadow-xl">
         <header className="text-[1.7rem] font-bold">
           <h1 className="text-[#C9D439] sm:text-[1.8rem] text-[1.5rem]">
             Balearn
@@ -41,6 +36,8 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
             alt="로고 이미지"
             width={400}
             height={400}
+            className="h-auto w-full max-w-56 sm:max-w-64"
+            sizes="(min-width: 640px) 256px, 224px"
           />
         </section>
         <div>
@@ -55,13 +52,13 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
           <div className="mt-[15px] w-full flex flex-col items-center ">
             {loginProviders.includes("kakao") && (
             <button type="button"
-              className="w-full relative bg-[#FEE501] flex justify-center p-[8px] rounded-md mb-[7px] cursor-pointer"
+              className="relative mb-[7px] flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md bg-[#FEE501] p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
               onClick={() => startLogin("kakao")}
             >
               <svg
                 width="20"
                 height="20"
-                className="absolute left-2 top-[10px]"
+                className="absolute left-2 top-1/2 -translate-y-1/2"
               >
                 <defs>
                   <symbol id="kakao" viewBox="0 0 24 24">

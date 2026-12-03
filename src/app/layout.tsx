@@ -52,7 +52,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="ko">
       <body className={geist.className}>
         <Providers>
           <div className="flex w-full h-full">{children}</div>
