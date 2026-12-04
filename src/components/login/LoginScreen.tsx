@@ -23,8 +23,8 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
   };
 
   return (
-    <div className="flex min-h-dvh w-full items-center justify-center bg-white px-4 py-4 sm:px-6 sm:py-8">
-      <div className="flex w-full max-w-md flex-col gap-4 rounded-xl bg-white px-4 py-4 sm:gap-6 sm:border sm:border-gray-100 sm:p-8 sm:shadow-xl">
+    <main className="flex h-dvh w-full flex-col items-center overflow-y-auto bg-white px-4 py-4 sm:px-6 sm:py-8">
+      <div className="my-auto flex w-full max-w-md shrink-0 flex-col gap-4 rounded-xl bg-white px-4 py-4 sm:gap-6 sm:border sm:border-gray-100 sm:p-8 sm:shadow-xl">
         <header className="text-[1.7rem] font-bold">
           <h1 className="text-[#C9D439] sm:text-[1.8rem] text-[1.5rem]">
             Balearn
@@ -119,6 +119,6 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
           {inviteCode && <Link href="/" className="mt-3 block text-center text-sm underline">초대 없이 로그인</Link>}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
