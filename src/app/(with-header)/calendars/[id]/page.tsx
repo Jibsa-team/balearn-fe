@@ -5,7 +5,7 @@ import { addHours, format, parse, startOfWeek, setHours, startOfDay, getDay } fr
 import { ko } from "date-fns/locale";
 import { Calendar, dateFnsLocalizer, type SlotInfo } from "react-big-calendar";
 import "react-big-calendar/lib/css/react-big-calendar.css";
-import { useParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hexToRgba } from "@/app/lib/color";
 import { scheduleJson, scheduleRequest } from "@/app/lib/scheduleApi";
@@ -25,10 +25,16 @@ const localizer = dateFnsLocalizer({
 
 export default function SchedulePage() {
   const { id } = useParams<{ id: string }>();
+  const search = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const linkedId = Number(search.get("schedule"));
+  const linkedEvent = Number.isSafeInteger(linkedId) && linkedId > 0 ? linkedId : null;
   const [view, setView] = useState<"week" | "month">("week");
   const [date, setDate] = useState(scheduleNow);
   const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
+  const openEvent = draft ? null : selectedEvent ?? linkedEvent;
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const period = schedulePeriod(date, view);
@@ -62,6 +68,7 @@ export default function SchedulePage() {
     const start = timed ? selection.start : setHours(startOfDay(selection?.start ?? date), 9);
     const end = timed && selection.end > start ? selection.end : addHours(start, 1);
     setSelectedEvent(null);
+    if (linkedEvent) router.replace(pathname, { scroll: false });
     setDraft({ start, end });
   };
 
@@ -119,8 +126,17 @@ export default function SchedulePage() {
           />
         </SchedulePanel>
       )}
-      {selectedEvent !== null && (
-        <SideModalEvent key={selectedEvent} eventId={selectedEvent} teamId={id} onClose={() => setSelectedEvent(null)} />
+      {openEvent !== null && (
+        <SideModalEvent
+          key={openEvent}
+          eventId={openEvent}
+          teamId={id}
+          readOnly={selectedEvent === null && linkedEvent !== null}
+          onClose={() => {
+            setSelectedEvent(null);
+            if (linkedEvent) router.replace(pathname, { scroll: false });
+          }}
+        />
       )}
     </section>
   );

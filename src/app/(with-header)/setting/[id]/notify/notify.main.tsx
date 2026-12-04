@@ -5,12 +5,13 @@ import React, { useEffect, useState } from "react";
 import { BsThreeDots } from "react-icons/bs";
 import NotifyModal from "./notify.setting.modal";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { useParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import TeamNotifySkeleton from "@/components/skeleton/teamNotifySkelton";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useInView } from "react-intersection-observer";
 import { NotifyDate } from "@/app/lib/date";
 import Empty from "@/components/empty/empty";
+import type { Notice } from "@/types/notify/teamNotifyDto";
 
 const getAllNotify = async ({
   pageParam = 1,
@@ -29,6 +30,22 @@ const getAllNotify = async ({
 function NotifyMain() {
   const [activeModalId, setActiveModalId] = useState<number | null>(null);
   const { id } = useParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const noticeId = Number(useSearchParams().get("notice"));
+  const fromNotification = Number.isSafeInteger(noticeId) && noticeId > 0;
+  const linkedNotice = useQuery({
+    queryKey: ["teamNoticeDetail", id, noticeId],
+    enabled: fromNotification,
+    queryFn: async ({ signal }): Promise<Notice> => {
+      const response = await fetchWithAuth(`${process.env.NEXT_PUBLIC_API_URL}/api/notice/${noticeId}`, { signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.responseCode !== "SUCCESS" || !body.result) {
+        throw new Error("공지를 불러오지 못했습니다.");
+      }
+      return body.result;
+    },
+  });
   const { ref, inView } = useInView();
 
   const { data, fetchNextPage, hasNextPage, isLoading, isError } =
@@ -37,6 +54,7 @@ function NotifyMain() {
       queryFn: ({ pageParam = 1 }) =>
         getAllNotify({ pageParam, id: id as string }),
       initialPageParam: 1,
+      enabled: !fromNotification,
       getNextPageParam: (lastPage, allPages) =>
         lastPage.result.hasNext ? allPages.length + 1 : undefined,
     });
@@ -52,6 +70,22 @@ function NotifyMain() {
   const handleCloseModal = () => {
     setActiveModalId(null);
   };
+
+  if (fromNotification) {
+    return (
+      <article className="space-y-4 px-1 pb-5" aria-label="공지 상세">
+        <button type="button" className="text-sm underline" onClick={() => router.replace(pathname, { scroll: false })}>공지 목록으로</button>
+        {linkedNotice.isPending && <p role="status">공지를 불러오는 중입니다.</p>}
+        {linkedNotice.isError && <p role="alert">공지를 불러오지 못했습니다. 공지가 삭제되었거나 접근할 수 없습니다.</p>}
+        {linkedNotice.data && (
+          <>
+            <h2 className="text-lg font-semibold">{linkedNotice.data.title}</h2>
+            <p className="whitespace-pre-wrap break-words text-sm">{linkedNotice.data.detail}</p>
+          </>
+        )}
+      </article>
+    );
+  }
 
   if (isLoading) return <TeamNotifySkeleton count={10} />;
   if (isError) return <div>오류가 발생했습니다.</div>;

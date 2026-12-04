@@ -5,6 +5,8 @@ import { Client, IMessage } from "@stomp/stompjs";
 import { ChatDto } from "@/types/chat/chat";
 import useAuthStore from "@/store/useAuthStore";
 import { useParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { markChatNotificationRead, notificationKey } from "@/app/lib/notificationApi";
 import { AuthSessionExpiredError, fetchWithAuth, getAccessToken } from "@/app/lib/fetchWithAuth";
 import { chatMessageKey } from "./chatMessageKey";
 
@@ -43,9 +45,42 @@ function ChatMessageList({
   const [hasMore, setHasMore] = useState(true);
   const teamUser = useAuthStore((state) => state.teamUser);
   const { id } = useParams();
+  const queryClient = useQueryClient();
   const scrollHeightBeforeUpdate = useRef<number>(0);
   const isNewMessage = useRef<boolean>(false);
   const lastSeenMessage = useRef<ChatDto | undefined>(undefined);
+  const acknowledged = useRef<string | null>(null);
+  const latestIncoming = teamUser?.teamId === Number(id)
+    ? messages.findLast((item) => item.type === "TALK" && Number(item.sender.id) !== teamUser.id)?.id
+    : undefined;
+
+  useEffect(() => {
+    if (typeof id !== "string" || !latestIncoming) return;
+    const container = chatContainerRef.current;
+    const readKey = `${id}:${latestIncoming}`;
+    let delay: ReturnType<typeof setTimeout>;
+    const queueRead = () => {
+      clearTimeout(delay);
+      delay = setTimeout(() => {
+        if (document.visibilityState !== "visible" || acknowledged.current === readKey || !container ||
+            container.scrollHeight - container.scrollTop - container.clientHeight > 100) return;
+        acknowledged.current = readKey;
+        void markChatNotificationRead(id, latestIncoming)
+          .then(() => queryClient.invalidateQueries({ queryKey: notificationKey }))
+          .catch(() => {
+            if (acknowledged.current === readKey) acknowledged.current = null;
+          });
+      }, 350);
+    };
+    queueRead();
+    document.addEventListener("visibilitychange", queueRead);
+    container?.addEventListener("scroll", queueRead, { passive: true });
+    return () => {
+      clearTimeout(delay);
+      document.removeEventListener("visibilitychange", queueRead);
+      container?.removeEventListener("scroll", queueRead);
+    };
+  }, [id, latestIncoming, queryClient]);
 
   useEffect(() => {
     lastSeenMessage.current = messages.at(-1);
