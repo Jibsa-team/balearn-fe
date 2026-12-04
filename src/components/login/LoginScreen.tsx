@@ -24,12 +24,10 @@ export default function LoginScreen({ inviteCode }: { inviteCode?: string }) {
 
   return (
     <main className="flex h-dvh w-full flex-col items-center overflow-y-auto bg-white px-4 py-4 sm:px-6 sm:py-8">
-      <div className="my-auto flex w-full max-w-md shrink-0 flex-col gap-4 rounded-xl bg-white px-4 py-4 sm:gap-6 sm:border sm:border-gray-100 sm:p-8 sm:shadow-xl">
-        <header className="text-[1.7rem] font-bold">
-          <h1 className="text-[#C9D439] sm:text-[1.8rem] text-[1.5rem]">
-            Balearn
-          </h1>
-        </header>
+      <header className="w-full max-w-md shrink-0 px-4 sm:px-8">
+        <h1 className="text-[1.5rem] font-bold text-[#C9D439] sm:text-[1.8rem]">Balearn</h1>
+      </header>
+      <div className="mt-[8dvh] flex w-full max-w-md shrink-0 flex-col gap-4 rounded-xl bg-white px-4 py-4 sm:mt-[min(14dvh,8rem)] sm:gap-6 sm:border sm:border-gray-100 sm:p-8 sm:shadow-xl">
         <section className="flex justify-center">
           <Image
             src={"/icons/logo.png"}
