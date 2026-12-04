@@ -3,7 +3,6 @@
 
 import { useState } from "react";
 import { IoIosMenu } from "react-icons/io";
-import { FaRegBell } from "react-icons/fa";
 import Image from "next/image";
 import Link from "next/link";
 import { User } from "@/types/user/user";
@@ -16,6 +15,7 @@ import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
 import { useParams, useRouter } from "next/navigation";
 import ProfileModal from "../modal/profileModal";
 import { TeamUser } from "@/types/dashboard/dashboard";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 interface HeaderProps {
   toggleSidebar: () => void;
@@ -108,12 +108,7 @@ function Header({ toggleSidebar }: HeaderProps) {
         </Link>
       </div>
       <div className="flex items-center md:mr-[30px] relative">
-        {id && (
-          <div className="relative md:flex">
-            <FaRegBell className="w-[23px] h-[23px] text-gray-500" />
-            <div className="absolute top-[-3px] right-[-3px] w-[8px] h-[8px] bg-logoColor rounded-full"></div>
-          </div>
-        )}
+        <NotificationBell enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
         <div className="ml-[20px] md:block relative">
           <button
             type="button"

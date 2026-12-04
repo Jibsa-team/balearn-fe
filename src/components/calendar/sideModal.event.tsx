@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { format } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CurEventDto, UpdateEventDto } from "@/types/calendar/event";
 import { scheduleRequest, scheduleJson } from "@/app/lib/scheduleApi";
@@ -10,10 +11,11 @@ import ScheduleEditor from "./scheduleEditor";
 import SchedulePanel from "./sideModal";
 import DeleteEventModal from "./deleteEventModal";
 
-export default function SideModalEvent({ teamId, eventId, onClose }: {
+export default function SideModalEvent({ teamId, eventId, onClose, readOnly = false }: {
   teamId: string;
   eventId: number;
   onClose: () => void;
+  readOnly?: boolean;
 }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -54,7 +56,7 @@ export default function SideModalEvent({ teamId, eventId, onClose }: {
   });
 
   return (
-    <SchedulePanel title="일정 수정" onClose={onClose}>
+    <SchedulePanel title={readOnly ? "일정 상세" : "일정 수정"} onClose={onClose}>
       {event.isPending && <CalendarEventSkeleton />}
       {event.isError && !event.data && (
         <div className="space-y-2">
@@ -62,7 +64,20 @@ export default function SideModalEvent({ teamId, eventId, onClose }: {
           <button type="button" className="underline" onClick={() => void event.refetch()}>다시 시도</button>
         </div>
       )}
-      {event.data && (
+      {event.data && readOnly && (
+        <article className="space-y-4">
+          <h3 className="font-semibold">{event.data.topic}</h3>
+          <p className="text-sm text-slate-700">
+            {format(parseScheduleDateTime(event.data.startTime), "M/d HH:mm")} – {format(parseScheduleDateTime(event.data.endTime), "M/d HH:mm")} (한국 시간)
+          </p>
+          {event.data.mission.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {event.data.mission.map((mission) => <li key={mission.id}>{mission.detail}</li>)}
+            </ul>
+          )}
+        </article>
+      )}
+      {event.data && !readOnly && (
         <>
           <ScheduleEditor
             initial={{
