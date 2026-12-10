@@ -5,6 +5,7 @@ const withPWA = withPWAInit({
   reloadOnOnline: false,
   workboxOptions: {
     cleanupOutdatedCaches: true,
+    sourcemap: false,
     runtimeCaching: [
       {
         urlPattern: ({ url }) => /^\/(api|idp|oauth2|oauth|login|invite|ws|dashboard|calendars|chat|files|achieve|setting)(\/|$)/.test(url.pathname),
@@ -38,6 +39,7 @@ const mediaPatterns = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  productionBrowserSourceMaps: false,
   ...(deploymentId && { deploymentId, generateBuildId: async () => deploymentId }),
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
