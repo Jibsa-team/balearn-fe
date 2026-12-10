@@ -1,74 +1,47 @@
 "use client";
 
 import { groupListQuery } from "@/app/lib/groupListQuery";
+import { PopoverClose, PopoverContent } from "@/components/ui/popover";
 import useGroupStore from "@/store/useGroupStore";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
-import { GroupListInfo } from "@/types/group/group";
-import { useRouter } from "next/navigation";
-import { Dispatch, SetStateAction } from "react";
-import { ClipLoader } from "react-spinners";
+import Link from "next/link";
 
-function SidebarDropdown({
-  setIsOpen,
-}: {
-  setIsOpen: Dispatch<SetStateAction<boolean>>;
+export default function SidebarDropdown({ portalContainer, onSelect }: {
+  portalContainer?: HTMLElement | null;
+  onSelect: () => void;
 }) {
-  const {
-    data: groups,
-    isLoading,
-    isError,
-  } = useQuery(groupListQuery);
-  const router = useRouter();
+  const { data: groups, isPending, isError } = useQuery(groupListQuery);
   const setGroupId = useGroupStore((state) => state.setGroupId);
 
-  const handleTeamClick =
-    (group: GroupListInfo) => (event: React.MouseEvent<HTMLElement>) => {
-      event.preventDefault();
-      setGroupId(group.id);
-      router.push(`/dashboard/${group.id}`);
-      setIsOpen(false);
-    };
-
   return (
-    <div className="relative w-full">
-      <div className="absolute top-[100%] left-0 w-full bg-white shadow-lg border border-gray-200 rounded-lg mt-2 z-50">
-        {isLoading ? (
-          <div className="p-4 text-center text-gray-500">
-            <ClipLoader color="gray" size={15} />
-          </div>
-        ) : isError ? (
-          <div className="p-4 text-center text-red-500">
-            Failed to load groups
-          </div>
-        ) : (
-          <ul className="flex flex-col">
-            {groups?.map((group) => (
-              <li
-                key={group.id}
-                className="flex items-center px-4 py-2 hover:bg-gray-100 cursor-pointer"
-                onClick={handleTeamClick(group)}
-              >
-                <div className="rounded-full w-[30px] h-[30px] overflow-hidden mr-3 relative">
-                  {group.imgUrl ? (
-                    <Image
-                      src={group.imgUrl}
-                      alt={`${group.name} image`}
-                      layout="fill"
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gray-300 rounded-full"></div>
-                  )}
-                </div>
-                <span className="text-[1rem]">{group.name}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <PopoverContent portalContainer={portalContainer} align="start" aria-label="모임 목록"
+      className="max-h-[min(18rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-y-auto p-1">
+      {isPending ? (
+        <p role="status" className="p-3 text-sm text-gray-600">모임을 불러오는 중입니다.</p>
+      ) : isError && !groups ? (
+        <p role="alert" className="p-3 text-sm text-red-600">모임 목록을 불러오지 못했습니다.</p>
+      ) : !groups?.length ? (
+        <p className="p-3 text-sm text-gray-600">가입한 모임이 없습니다.</p>
+      ) : (
+        <ul>
+          {groups.map((group) => (
+            <li key={group.id}>
+              <PopoverClose asChild>
+                <Link href={`/dashboard/${group.id}`} onNavigate={() => {
+                  setGroupId(group.id);
+                  onSelect();
+                }} className="flex items-center gap-3 rounded px-3 py-2 hover:bg-gray-100">
+                  <span className="relative h-[30px] w-[30px] shrink-0 overflow-hidden rounded-full bg-gray-200">
+                    {group.imgUrl && <Image src={group.imgUrl} alt="" fill sizes="30px" className="object-cover" />}
+                  </span>
+                  <span className="truncate">{group.name}</span>
+                </Link>
+              </PopoverClose>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PopoverContent>
   );
 }
-
-export default SidebarDropdown;

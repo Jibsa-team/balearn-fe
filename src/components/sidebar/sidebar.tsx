@@ -1,178 +1,161 @@
 "use client";
 
-import { motion } from "framer-motion";
 import Image from "next/image";
-import SidebarItem from "./sidebar.item";
 import Link from "next/link";
-import { Dispatch, SetStateAction, useState } from "react";
-import JoinGroupModal from "@/components/modal/joinGroupModal";
-import { useParams } from "next/navigation";
-import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { IoIosArrowDown } from "react-icons/io";
-import SidebarDropdown from "./sidebar.dropdown";
+import { useEffect, useState } from "react";
+import { useParams, usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { IoIosArrowDown, IoMdClose } from "react-icons/io";
 import { HiPlusCircle } from "react-icons/hi2";
 import { FaUserFriends } from "react-icons/fa";
-import { useQuery } from "@tanstack/react-query";
+import JoinGroupModal from "@/components/modal/joinGroupModal";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
 import { Team } from "@/types/dashboard/dashboard";
 import TeamInfoSkeleton from "../skeleton/teamInfoSkelton";
-import { useViewport } from "@/hooks/useViewport";
+import SidebarDropdown from "./sidebar.dropdown";
+import SidebarItem from "./sidebar.item";
 
 interface SidebarProps {
+  dialogId: string;
   isSidebarOpen: boolean;
-  setIsSidebarOpen: Dispatch<SetStateAction<boolean>>;
+  onClose: () => void;
 }
 
-async function fetchTeamInfo(id: string) {
-  const response = await fetchWithAuth(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/team/${id}`
-  );
+async function fetchTeamInfo(id: string): Promise<Team> {
+  const response = await fetchWithAuth(`${process.env.NEXT_PUBLIC_API_URL}/api/team/${id}`);
   if (!response.ok) throw new Error("Team not found");
   const data = await response.json();
   return data.result.team;
 }
 
-function Sidebar({ isSidebarOpen, setIsSidebarOpen }: SidebarProps) {
+export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarProps) {
+  const [drawer, setDrawer] = useState<HTMLDialogElement | null>(null);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const { id } = useParams();
-  useViewport();
-
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["teamInfo", id],
     queryFn: () => fetchTeamInfo(id as string),
     enabled: !!id,
   });
 
-  const handleOpenModal = () => {
-    setIsSidebarOpen(false);
+  useEffect(() => {
+    if (!drawer || !isSidebarOpen) return;
+
+    // Keep the modal state in sync with Tailwind's xl desktop navigation.
+    const desktop = window.matchMedia("(min-width: 1280px)");
+    if (desktop.matches) {
+      onClose();
+      return;
+    }
+
+    drawer.showModal();
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) onClose();
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      drawer.close();
+    };
+  }, [drawer, isSidebarOpen, onClose]);
+
+  const openJoinModal = () => {
+    onClose();
     setIsJoinModalOpen(true);
   };
-  const handleCloseModal = () => setIsJoinModalOpen(false);
 
   return (
     <>
-      <div
-        className="hidden xl:block w-[300px] bg-white shadow-xl flex-shrink-0"
-        style={{
-          height: "calc(var(--vh, 1vh) * 100 - 70px)",
-        }}
-      >
-        <Content
-          handleOpenModal={handleOpenModal}
-          setIsSidebarOpen={setIsSidebarOpen}
-          teamInfo={data}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </div>
+      <aside className="hidden h-[calc(100dvh_-_70px)] w-[300px] shrink-0 flex-col overflow-y-auto bg-white shadow-xl xl:flex">
+        <SidebarContent teamInfo={data} isLoading={isLoading} onJoin={openJoinModal} onNavigate={onClose} />
+      </aside>
 
-      <motion.div
-        initial={{ x: "-100%" }}
-        animate={{ x: isSidebarOpen ? "0%" : "-100%" }}
-        transition={{ type: "spring", stiffness: 200, damping: 30 }}
-        className="fixed xl:hidden w-[300px] z-40 bg-white shadow-xl"
-        style={{
-          height: "calc(100dvh - 70px)",
-          top: "70px",
+      <dialog
+        id={dialogId}
+        ref={setDrawer}
+        aria-label="모임 메뉴"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
         }}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+        className="fixed bottom-auto left-0 right-auto top-[70px] m-0 h-[calc(100dvh_-_70px)] max-h-none w-[min(300px,100%)] max-w-none overflow-y-auto overscroll-contain bg-white p-0 shadow-xl backdrop:bg-black/40 motion-safe:open:animate-in motion-safe:open:slide-in-from-left motion-safe:duration-200 xl:hidden"
       >
-        <Content
-          handleOpenModal={handleOpenModal}
-          setIsSidebarOpen={setIsSidebarOpen}
-          teamInfo={data}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </motion.div>
+        {isSidebarOpen && (
+          <div className="flex min-h-full flex-col bg-white">
+            <div className="flex items-center justify-between px-5 pt-3">
+              <h2 className="text-sm font-semibold text-gray-700">모임 메뉴</h2>
+              <button type="button" onClick={onClose} aria-label="모임 메뉴 닫기"
+                className="rounded-md p-2 text-gray-600 hover:bg-gray-100">
+                <IoMdClose size={22} aria-hidden="true" />
+              </button>
+            </div>
+            <SidebarContent teamInfo={data} isLoading={isLoading} onJoin={openJoinModal}
+              onNavigate={onClose} portalContainer={drawer} />
+          </div>
+        )}
+      </dialog>
 
-      <JoinGroupModal
-        isOpen={isJoinModalOpen}
-        onClose={handleCloseModal}
-      />
+      <JoinGroupModal isOpen={isJoinModalOpen} onClose={() => setIsJoinModalOpen(false)} />
     </>
   );
 }
 
-function Content({
-  handleOpenModal,
-  teamInfo,
-  isLoading,
-  setIsSidebarOpen,
-}: {
-  handleOpenModal: () => void;
-  teamInfo: Team | null;
+function SidebarContent({ teamInfo, isLoading, onJoin, onNavigate, portalContainer }: {
+  teamInfo?: Team;
   isLoading: boolean;
-  isError: boolean;
-  setIsSidebarOpen: Dispatch<SetStateAction<boolean>>;
+  onJoin: () => void;
+  onNavigate: () => void;
+  portalContainer?: HTMLElement | null;
 }) {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
   const { id } = useParams();
+  const pathname = usePathname();
 
   return (
-    <div className="h-full p-[20px] flex flex-col items-center justify-between bg-white lg:bg-sidebarBg">
+    <div className="flex flex-1 flex-col justify-between gap-8 bg-white p-5 xl:bg-sidebarBg">
       <div>
-        <section className="w-full flex flex-col items-start mb-[20px]">
-          <div className="w-full flex items-center justify-between cursor-pointer">
-            <div
-              className="w-full flex items-center justify-between"
-              onClick={() => setIsOpen((prev) => !prev)}
-            >
-              {isLoading ? (
-                <TeamInfoSkeleton />
-              ) : (
-                teamInfo && (
-                  <>
-                    <div className="flex items-center">
-                      <div className="rounded-full p-[5px] border-[2.5px] w-[40px] h-[40px] overflow-hidden mr-[10px] relative">
-                        <Image
-                          src={teamInfo.imgUrl}
-                          alt="team img"
-                          layout="fill"
-                          className="rounded-full object-cover"
-                        />
-                      </div>
-                      <span className="text-[1.1rem] mt-[3px]">
-                        {teamInfo.name}
-                      </span>
-                    </div>
-                    <IoIosArrowDown />
-                  </>
-                )
-              )}
-            </div>
-          </div>
-        </section>
-        {isOpen && <SidebarDropdown setIsOpen={setIsOpen} />}
-        <div className="w-full border-[1px] border-gray-[rgba(0,0,0,0.05)] mt-[10px]"></div>
-
-        <main className="w-[100%] flex flex-col items-center">
-          <SidebarItem setIsSidebarOpen={setIsSidebarOpen} />
-        </main>
+        {isLoading ? <TeamInfoSkeleton /> : teamInfo && (
+          <Popover key={pathname}>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label={`모임 전환 · ${teamInfo.name}`}
+                className="mb-5 flex w-full min-w-0 items-center justify-between gap-2 rounded text-left">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border-[2.5px]">
+                    <Image src={teamInfo.imgUrl || "/Avatar.png"} alt="" fill sizes="40px"
+                      className="rounded-full object-cover" />
+                  </span>
+                  <span className="truncate text-[1.1rem]">{teamInfo.name}</span>
+                </span>
+                <IoIosArrowDown className="shrink-0" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <SidebarDropdown portalContainer={portalContainer} onSelect={onNavigate} />
+          </Popover>
+        )}
+        <div className="mt-2.5 border-b border-black/5" />
+        <nav aria-label="모임 화면">
+          <SidebarItem onNavigate={onNavigate} />
+        </nav>
       </div>
 
-      <div className="w-full flex flex-col items-start">
+      <div className="flex w-full flex-col gap-2">
         <Link
           href={id ? `/setting/${id}/group-create` : "/setting/group-create"}
-          className="cursor-pointer group w-full flex justify-center"
+          onNavigate={onNavigate}
+          className="group flex w-full items-center justify-center gap-2 rounded px-2 py-1 text-gray-500 hover:text-gray-700"
         >
-          <div className="w-full flex justify-center items-center mt-[10px] text-[1rem] text-[rgba(0,0,0,0.6)]">
-            <HiPlusCircle className="text-[rgba(0,0,0,0.2)] group-hover:text-[rgba(0,0,0,0.4)] text-[1.4rem] mr-[10px]" />
-            <span className="text-[1rem] text-[rgba(0,0,0,0.4)] group-hover:text-[rgba(0,0,0,0.6)]">
-              모임 생성하기
-            </span>
-          </div>
+          <HiPlusCircle className="text-[1.4rem] text-gray-400 group-hover:text-gray-500" aria-hidden="true" />
+          모임 생성하기
         </Link>
-        <div
-          onClick={handleOpenModal}
-          className="flex justify-center items-center mt-[10px] text-[1rem] text-[rgba(0,0,0,0.6)] cursor-pointer group w-full"
-        >
-          <FaUserFriends className="text-[rgba(0,0,0,0.2)] group-hover:text-[rgba(0,0,0,0.4)] text-[1.4rem] mr-[10px]" />
-          <span className="text-[1rem] text-[rgba(0,0,0,0.4)] group-hover:text-[rgba(0,0,0,0.6)]">
-            모임 가입하기
-          </span>
-        </div>
+        <button type="button" onClick={onJoin}
+          className="group flex w-full items-center justify-center gap-2 rounded px-2 py-1 text-gray-500 hover:text-gray-700">
+          <FaUserFriends className="text-[1.4rem] text-gray-400 group-hover:text-gray-500" aria-hidden="true" />
+          모임 가입하기
+        </button>
       </div>
     </div>
   );
 }
-
-export default Sidebar;

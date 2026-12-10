@@ -1,7 +1,5 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useState } from "react";
 import { IoIosMenu } from "react-icons/io";
 import Image from "next/image";
 import Link from "next/link";
@@ -12,13 +10,16 @@ import useGroupStore from "@/store/useGroupStore";
 import useFileStore from "@/store/useFileStore";
 import { toast } from "@/hooks/use-toast";
 import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
-import { useParams, useRouter } from "next/navigation";
-import ProfileModal from "../modal/profileModal";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import ProfileMenu from "./profileMenu";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { TeamUser } from "@/types/dashboard/dashboard";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 interface HeaderProps {
-  toggleSidebar: () => void;
+  sidebarId: string;
+  isSidebarOpen: boolean;
+  onOpenSidebar: () => void;
 }
 
 async function fetchUserData(): Promise<User> {
@@ -39,8 +40,7 @@ async function fetchTeamUserData(id: string): Promise<TeamUser> {
   return data.result;
 }
 
-function Header({ toggleSidebar }: HeaderProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+function Header({ sidebarId, isSidebarOpen, onOpenSidebar }: HeaderProps) {
   const accessToken = useAuthStore((state) => state.accessToken);
   const setUser = useAuthStore((state) => state.setUser);
   const setTeamUser = useAuthStore((state) => state.setTeamUser);
@@ -49,8 +49,9 @@ function Header({ toggleSidebar }: HeaderProps) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { id } = useParams();
+  const pathname = usePathname();
 
-  const { data, isLoading, isError } = useQuery<User | TeamUser>({
+  const { data } = useQuery<User | TeamUser>({
     queryKey: ["userData", id || "default"],
     queryFn: () => (id ? fetchTeamUserData(id as string) : fetchUserData()),
     enabled: !!accessToken,
@@ -78,7 +79,6 @@ function Header({ toggleSidebar }: HeaderProps) {
       setGroupId(0);
       useFileStore.getState().clearFiles();
       queryClient.clear();
-      setIsModalOpen(false);
       router.replace("/");
     },
     onError: () => {
@@ -86,18 +86,18 @@ function Header({ toggleSidebar }: HeaderProps) {
     },
   });
 
-  const handleProfileClick = () => {
-    setIsModalOpen((prev) => !prev);
-  };
-
-  // if (isError) {
-  //   alert("로그인을 먼저 해주세요");
-  // }
-
   return (
-    <div className="flex justify-between w-full h-[70px] p-[20px] bg-headerBg fixed top-0 z-40">
+    <div className="flex justify-between w-full h-[70px] p-[20px] bg-headerBg fixed top-0 z-[var(--layer-header)]">
       <div className="flex items-center">
-        <button type="button" aria-label="모임 메뉴" className="mr-[20px] xl:hidden" onClick={toggleSidebar}>
+        <button
+          type="button"
+          aria-label="모임 메뉴"
+          aria-haspopup="dialog"
+          aria-expanded={isSidebarOpen}
+          aria-controls={sidebarId}
+          className="mr-[20px] xl:hidden"
+          onClick={onOpenSidebar}
+        >
           <IoIosMenu className="h-[23px] w-[23px] text-gray-500" aria-hidden="true" />
         </button>
         <Link
@@ -107,31 +107,27 @@ function Header({ toggleSidebar }: HeaderProps) {
           Balearn
         </Link>
       </div>
-      <div className="flex items-center md:mr-[30px] relative">
-        <NotificationBell enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
-        <div className="ml-[20px] md:block relative">
-          <button
-            type="button"
-            aria-label="계정 메뉴"
-            className="relative block h-[30px] w-[30px]"
-            onClick={handleProfileClick}
-          >
-            <Image
-              src={(data && ("teamId" in data ? data.imgUrl : data.profileImageUrl)) || "/Avatar.png"}
-              alt=""
-              fill
-              sizes="30px"
-              className="rounded-full object-cover"
-              priority={true}
-            />
-          </button>
-          <ProfileModal
-            isOpen={isModalOpen}
-            onClose={() => setIsModalOpen(false)}
+      <div className="flex items-center md:mr-[30px]">
+        <NotificationBell key={pathname} enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
+        <Popover key={pathname}>
+          <PopoverTrigger asChild>
+            <button type="button" aria-label="계정 메뉴" className="relative ml-[20px] block h-[30px] w-[30px]">
+              <Image
+                src={(data && ("teamId" in data ? data.imgUrl : data.profileImageUrl)) || "/Avatar.png"}
+                alt=""
+                fill
+                sizes="30px"
+                className="rounded-full object-cover"
+                priority={true}
+              />
+            </button>
+          </PopoverTrigger>
+          <ProfileMenu
+            profileHref={id ? `/setting/${id}/profile` : "/setting/profile"}
             onLogout={() => logout.mutate()}
             isLoggingOut={logout.isPending}
           />
-        </div>
+        </Popover>
       </div>
     </div>
   );

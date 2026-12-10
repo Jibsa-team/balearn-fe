@@ -1,5 +1,4 @@
-import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useId, useRef } from "react";
 
 interface DeleteConfirmModalProps {
   isOpen: boolean;
@@ -10,52 +9,49 @@ interface DeleteConfirmModalProps {
   isDeleting: boolean;
 }
 
-const DeleteEventModal: React.FC<DeleteConfirmModalProps> = ({
+export default function DeleteEventModal({
   isOpen,
   onClose,
   onConfirmDelete,
   title = "일정 삭제",
   description = "정말로 이 일정을 삭제하시겠습니까?",
   isDeleting,
-}) => {
-  if (!isOpen) return null;
+}: DeleteConfirmModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
 
   return (
-    <AnimatePresence>
-      <motion.div
-        className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-      >
-        <motion.div
-          className="bg-white rounded-lg p-6 w-[90%] max-w-[400px]"
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.8, opacity: 0 }}
-        >
-          <h2 className="text-xl font-semibold mb-4">{title}</h2>
-          <p className="text-gray-600 mb-6">{description}</p>
-
-          <div className="flex justify-end space-x-3">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 bg-gray-200 rounded-md hover:bg-gray-300 transition"
-            >
-              취소
-            </button>
-            <button
-              onClick={onConfirmDelete}
-              className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600 transition"
-              disabled={isDeleting}
-            >
-              {isDeleting ? "삭제 중..." : "삭제"}
-            </button>
-          </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+    <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={descriptionId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!isDeleting) onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !isDeleting) onClose();
+      }}
+      className="m-auto w-[90%] max-w-[400px] rounded-lg bg-white p-0 shadow-xl backdrop:bg-black/50">
+      <div className="p-6">
+        <h2 id={titleId} className="mb-4 text-xl font-semibold">{title}</h2>
+        <p id={descriptionId} className="mb-6 text-gray-600">{description}</p>
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={isDeleting}
+            className="rounded-md bg-gray-200 px-4 py-2 transition hover:bg-gray-300 disabled:opacity-60">
+            취소
+          </button>
+          <button type="button" onClick={onConfirmDelete} disabled={isDeleting}
+            className="rounded-md bg-red-500 px-4 py-2 text-white transition hover:bg-red-600 disabled:opacity-60">
+            {isDeleting ? "삭제 중..." : "삭제"}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
-};
-
-export default DeleteEventModal;
+}
