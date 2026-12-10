@@ -14,7 +14,8 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     DIRECT_MEDIA_IMAGES=$DIRECT_MEDIA_IMAGES \
     BALEARN_DEPLOYMENT_ID=$BALEARN_DEPLOYMENT_ID \
     NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# MSW can copy its development worker into public during npm ci.
+RUN rm -f public/mockServiceWorker.js && npm run build
 
 FROM node:22-bookworm-slim
 WORKDIR /app
