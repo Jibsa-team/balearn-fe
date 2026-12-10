@@ -4,6 +4,11 @@
 
 :root {
   --vh: 1vh;
+  --layer-page-panel: 30;
+  --layer-header: 40;
+  --layer-popover: 50;
+  --layer-header-menu: 55;
+  --layer-modal: 60;
 }
 
 @media screen and (max-width: 768px) {

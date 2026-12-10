@@ -38,7 +38,7 @@ const DeleteGroupModal: React.FC<DeleteGroupModalProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center"
+          className="fixed inset-0 bg-black/40 z-[var(--layer-modal)] flex items-center justify-center"
           initial="hidden"
           animate="visible"
           exit="hidden"

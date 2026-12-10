@@ -62,7 +62,7 @@ const NotifyModal = ({ isOpen, onClose, id }: ModalProps) => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            className="absolute right-0 mt-2 w-[150px] bg-white border rounded-md shadow-lg z-100"
+            className="absolute right-0 mt-2 w-[150px] bg-white border rounded-md shadow-lg z-[var(--layer-popover)]"
             initial="hidden"
             animate="visible"
             exit="exit"

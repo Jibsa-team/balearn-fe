@@ -86,7 +86,7 @@ export function NotificationBell({ enabled, currentTeam }: { enabled: boolean; c
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={showSettings ? "알림 설정" : "알림함"}
-        className="max-h-[calc(100dvh_-_5.5rem)] w-[min(24rem,calc(100vw_-_1.5rem))] overflow-y-auto p-0">
+        className="z-[var(--layer-header-menu)] max-h-[calc(100dvh_-_5.5rem)] w-[min(24rem,calc(100vw_-_1.5rem))] overflow-y-auto p-0">
         <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
           <h2 className="font-semibold">{showSettings ? "알림 설정" : "알림"}</h2>
           <button type="button" onClick={() => setShowSettings((value) => !value)} className="rounded-md px-2 py-1 text-sm underline">

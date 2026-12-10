@@ -102,7 +102,7 @@ export default function DetailNotifyModal({
   return (
     isOpen && (
       <motion.div
-        className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50"
+        className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[var(--layer-modal)]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

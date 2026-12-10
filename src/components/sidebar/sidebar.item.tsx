@@ -1,4 +1,3 @@
-import React, { Dispatch, SetStateAction } from "react";
 import { MdDashboard } from "react-icons/md";
 import { FaRegCalendarMinus } from "react-icons/fa";
 import { FaCloud } from "react-icons/fa";
@@ -42,25 +41,21 @@ const categories = [
 ];
 
 interface SidebarItemProps {
-  setIsSidebarOpen: Dispatch<SetStateAction<boolean>>;
+  onNavigate: () => void;
 }
 
-function SidebarItem({ setIsSidebarOpen }: SidebarItemProps) {
+function SidebarItem({ onNavigate }: SidebarItemProps) {
   const { id } = useParams();
   const pathname = usePathname();
 
-  const handleClick = () => {
-    setIsSidebarOpen(false);
-  };
-
   return (
     <div className="mt-10 grid grid-cols-2 w-full cursor-pointer">
-      {categories.map((item, index) => {
+      {categories.map((item) => {
         const isSelected = pathname.startsWith(`/${item.url}`);
         return (
-          <Link href={id ? `/${item.url}/${id}` : `/${item.url}`} key={index}>
+          <Link href={id ? `/${item.url}/${id}` : `/${item.url}`} key={item.url}
+            onNavigate={onNavigate} aria-current={isSelected ? "page" : undefined}>
             <div
-              onClick={handleClick}
               className={`group flex flex-col justify-center items-center w-[100px] h-[100px] rounded-lg border-gray-200 border-[1px] transition-all duration-200 
                ${
                  isSelected

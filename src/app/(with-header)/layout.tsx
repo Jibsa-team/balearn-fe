@@ -7,11 +7,17 @@ import { groupRouteDestination, isStandaloneGroupRoute } from "@/app/lib/groupRo
 import useGroupStore from "@/store/useGroupStore";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useId, useState } from "react";
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const [sidebarPath, setSidebarPath] = useState<string | null>(null);
+  const sidebarId = useId();
+  const isSidebarOpen = sidebarPath === pathname;
+  const closeSidebar = useCallback(() => setSidebarPath(null), []);
+  if (sidebarPath !== null && !isSidebarOpen) {
+    setSidebarPath(null);
+  }
   const router = useRouter();
   const groupId = useGroupStore((state) => state.groupId);
   const groups = useQuery(groupListQuery);
@@ -39,19 +45,20 @@ export default function Layout({ children }: { children: ReactNode }) {
     );
   }
 
-  const toggleSidebar = () => {
-    setIsSidebarOpen((prev) => !prev);
-  };
-
   return (
     <div className="flex w-full">
       <main className="w-full bg-sidebarBg">
-        <Header toggleSidebar={toggleSidebar} />
+        <Header
+          sidebarId={sidebarId}
+          isSidebarOpen={isSidebarOpen}
+          onOpenSidebar={() => setSidebarPath(pathname)}
+        />
         <div className="w-full h-full flex">
           <div className="mt-[70px] flex w-full">
             <Sidebar
+              dialogId={sidebarId}
               isSidebarOpen={isSidebarOpen}
-              setIsSidebarOpen={setIsSidebarOpen}
+              onClose={closeSidebar}
             />
             {children}
           </div>
