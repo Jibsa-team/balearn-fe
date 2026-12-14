@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { IoIosArrowDown, IoIosMenu } from "react-icons/io";
+import { IoIosArrowDown } from "react-icons/io";
 import { HiPlusCircle } from "react-icons/hi2";
 import { FaUserFriends } from "react-icons/fa";
 import JoinGroupModal from "@/components/modal/joinGroupModal";
@@ -82,17 +82,19 @@ export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarPro
           event.preventDefault();
           onClose();
         }}
-        className="fixed bottom-auto left-0 right-auto top-[70px] m-0 h-[calc(100dvh_-_70px)] max-h-none w-[min(300px,100%)] max-w-none overflow-y-auto overscroll-contain bg-white p-0 shadow-xl backdrop:bg-transparent motion-safe:open:animate-in motion-safe:open:slide-in-from-left motion-safe:duration-200 xl:hidden"
+        className="fixed bottom-auto left-0 right-auto top-[70px] m-0 h-[calc(100dvh_-_70px)] max-h-none w-[min(300px,100%)] max-w-none overflow-visible bg-transparent p-0 backdrop:bg-transparent xl:hidden"
       >
         {isSidebarOpen && (
-          <div className="flex min-h-full flex-col bg-white">
+          <>
+            {/* The header icon stays visible behind the transparent close target in the modal. */}
             <button type="button" onClick={onClose} aria-label="모임 메뉴 닫기"
-              className="fixed left-5 top-[23.5px] bg-headerBg text-gray-500">
-              <IoIosMenu size={23} aria-hidden="true" />
-            </button>
-            <SidebarContent teamInfo={data} isLoading={isLoading} onJoin={openJoinModal}
-              onNavigate={onClose} portalContainer={drawer} />
-          </div>
+              className="fixed left-5 top-[23.5px] size-[23px] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600"
+            />
+            <div className="flex h-full flex-col overflow-y-auto overscroll-contain bg-white shadow-xl motion-safe:animate-in motion-safe:slide-in-from-left motion-safe:duration-200">
+              <SidebarContent teamInfo={data} isLoading={isLoading} onJoin={openJoinModal}
+                onNavigate={onClose} portalContainer={drawer} />
+            </div>
+          </>
         )}
       </dialog>
 

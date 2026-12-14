@@ -75,7 +75,7 @@ export function NotificationBell({ enabled, currentTeam }: { enabled: boolean; c
       }
     }}>
       <PopoverTrigger asChild>
-        <button type="button" className="relative rounded-md p-1.5 text-gray-600"
+        <button type="button" className="relative grid size-[35px] shrink-0 place-items-center rounded-md text-gray-600"
           aria-label={unread ? `알림, 읽지 않은 알림 ${unread}개` : "알림"}>
           <FaRegBell className="h-[23px] w-[23px]" aria-hidden="true" />
           {unread > 0 && (

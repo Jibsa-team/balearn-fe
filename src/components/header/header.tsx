@@ -95,7 +95,7 @@ function Header({ sidebarId, isSidebarOpen, onOpenSidebar }: HeaderProps) {
           aria-haspopup="dialog"
           aria-expanded={isSidebarOpen}
           aria-controls={sidebarId}
-          className="mr-[20px] xl:hidden"
+          className="mr-[20px] size-[23px] shrink-0 xl:hidden"
           onClick={onOpenSidebar}
         >
           <IoIosMenu className="h-[23px] w-[23px] text-gray-500" aria-hidden="true" />
@@ -107,7 +107,7 @@ function Header({ sidebarId, isSidebarOpen, onOpenSidebar }: HeaderProps) {
           Balearn
         </Link>
       </div>
-      <div className="flex items-center md:mr-[30px]">
+      <div className="flex shrink-0 items-center md:mr-[30px]">
         <NotificationBell key={pathname} enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
         <Popover key={pathname}>
           <PopoverTrigger asChild>
