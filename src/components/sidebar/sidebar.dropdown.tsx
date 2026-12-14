@@ -15,8 +15,8 @@ export default function SidebarDropdown({ portalContainer, onSelect }: {
   const setGroupId = useGroupStore((state) => state.setGroupId);
 
   return (
-    <PopoverContent portalContainer={portalContainer} align="start" aria-label="모임 목록"
-      className="max-h-[min(18rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-y-auto p-1">
+    <PopoverContent portalContainer={portalContainer} align="start" sideOffset={28} aria-label="모임 목록"
+      className="max-h-[min(18rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-y-auto rounded-lg border-gray-200 p-0 shadow-lg">
       {isPending ? (
         <p role="status" className="p-3 text-sm text-gray-600">모임을 불러오는 중입니다.</p>
       ) : isError && !groups ? (
@@ -31,7 +31,7 @@ export default function SidebarDropdown({ portalContainer, onSelect }: {
                 <Link href={`/dashboard/${group.id}`} onNavigate={() => {
                   setGroupId(group.id);
                   onSelect();
-                }} className="flex items-center gap-3 rounded px-3 py-2 hover:bg-gray-100">
+                }} className="flex items-center gap-3 px-4 py-2 hover:bg-gray-100">
                   <span className="relative h-[30px] w-[30px] shrink-0 overflow-hidden rounded-full bg-gray-200">
                     {group.imgUrl && <Image src={group.imgUrl} alt="" fill sizes="30px" className="object-cover" />}
                   </span>
