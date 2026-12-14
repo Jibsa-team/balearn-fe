@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { IoIosArrowDown } from "react-icons/io";
@@ -31,6 +31,10 @@ async function fetchTeamInfo(id: string): Promise<Team> {
 
 export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarProps) {
   const [drawer, setDrawer] = useState<HTMLDialogElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  // Keep the panel mounted until the closing animation completes.
+  if (isSidebarOpen && !drawerVisible) setDrawerVisible(true);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const { id } = useParams();
   const { data, isLoading } = useQuery({
@@ -39,26 +43,46 @@ export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarPro
     enabled: !!id,
   });
 
-  useEffect(() => {
-    if (!drawer || !isSidebarOpen) return;
+  useLayoutEffect(() => {
+    if (!drawer || !drawerVisible || !panel.current) return;
+    const element = panel.current;
 
     // Keep the modal state in sync with Tailwind's xl desktop navigation.
     const desktop = window.matchMedia("(min-width: 1280px)");
-    if (desktop.matches) {
+    const finishClose = () => {
+      drawer.close();
+      setDrawerVisible(false);
+    };
+    const closeOnDesktop = () => {
+      if (!desktop.matches) return;
+      finishClose();
       onClose();
+    };
+    if (desktop.matches) {
+      closeOnDesktop();
       return;
     }
 
-    drawer.showModal();
-    const closeOnDesktop = (event: MediaQueryListEvent) => {
-      if (event.matches) onClose();
-    };
+    if (isSidebarOpen) drawer.showModal();
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hidden = "translateX(-100%)";
+    const animation = element.animate(
+      [
+        { transform: isSidebarOpen ? hidden : getComputedStyle(element).transform },
+        { transform: isSidebarOpen ? "translateX(0)" : hidden },
+      ],
+      { duration: reducedMotion ? 0 : 200, easing: isSidebarOpen ? "ease-out" : "ease-in", fill: "forwards" },
+    );
+    if (!isSidebarOpen) animation.onfinish = finishClose;
     desktop.addEventListener("change", closeOnDesktop);
     return () => {
       desktop.removeEventListener("change", closeOnDesktop);
-      drawer.close();
+      if (isSidebarOpen && animation.playState === "running") {
+        element.style.transform = getComputedStyle(element).transform;
+      }
+      animation.cancel();
     };
-  }, [drawer, isSidebarOpen, onClose]);
+  }, [drawer, drawerVisible, isSidebarOpen, onClose]);
 
   const openJoinModal = () => {
     onClose();
@@ -84,13 +108,14 @@ export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarPro
         }}
         className="fixed bottom-auto left-0 right-auto top-[70px] m-0 h-[calc(100dvh_-_70px)] max-h-none w-[min(300px,100%)] max-w-none overflow-visible bg-transparent p-0 backdrop:bg-transparent xl:hidden"
       >
-        {isSidebarOpen && (
+        {drawerVisible && (
           <>
             {/* The header icon stays visible behind the transparent close target in the modal. */}
             <button type="button" onClick={onClose} aria-label="모임 메뉴 닫기"
               className="fixed left-5 top-[23.5px] size-[23px] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600"
             />
-            <div className="flex h-full flex-col overflow-y-auto overscroll-contain bg-white shadow-xl motion-safe:animate-in motion-safe:slide-in-from-left motion-safe:duration-200">
+            <div ref={panel} inert={!isSidebarOpen}
+              className="flex h-full flex-col overflow-y-auto overscroll-contain bg-white shadow-xl">
               <SidebarContent teamInfo={data} isLoading={isLoading} onJoin={openJoinModal}
                 onNavigate={onClose} portalContainer={drawer} />
             </div>
@@ -98,7 +123,7 @@ export default function Sidebar({ dialogId, isSidebarOpen, onClose }: SidebarPro
         )}
       </dialog>
 
-      <JoinGroupModal isOpen={isJoinModalOpen} onClose={() => setIsJoinModalOpen(false)} />
+      <JoinGroupModal isOpen={isJoinModalOpen && !drawerVisible} onClose={() => setIsJoinModalOpen(false)} />
     </>
   );
 }

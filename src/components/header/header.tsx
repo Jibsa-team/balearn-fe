@@ -108,8 +108,8 @@ function Header({ sidebarId, isSidebarOpen, onOpenSidebar }: HeaderProps) {
         </Link>
       </div>
       <div className="flex shrink-0 items-center md:mr-[30px]">
-        <NotificationBell key={pathname} enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
-        <Popover key={pathname}>
+        <NotificationBell key={`notifications:${pathname}`} enabled={Boolean(accessToken)} currentTeam={Number(id) || 0} />
+        <Popover key={`profile:${pathname}`}>
           <PopoverTrigger asChild>
             <button type="button" aria-label="계정 메뉴" className="relative ml-[20px] block h-[30px] w-[30px]">
               <Image
