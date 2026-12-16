@@ -1,43 +1,41 @@
 "use client";
 
-import { Client } from "@stomp/stompjs";
+import { fetchWithAuth } from "@/app/lib/fetchWithAuth";
+import { sendMessage } from "./chatAccess";
 import { useParams } from "next/navigation";
 import React, { useState } from "react";
 import { IoMdSend } from "react-icons/io";
 
 interface ChatMessageInputProps {
   isConnected: boolean;
-  clientRef: React.MutableRefObject<Client | null>;
+  revoked: boolean;
+  onRevoked: () => void;
   setConnectionError: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 export default function ChatMessageInput({
   isConnected,
-  clientRef,
+  revoked,
+  onRevoked,
   setConnectionError,
 }: ChatMessageInputProps) {
   const [newMessage, setNewMessage] = useState("");
   const { id } = useParams();
 
-  // 메시지 전송 처리
-  const handleSendMessage = (e: React.FormEvent) => {
+  const [sending, setSending] = useState(false);
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    const client = clientRef.current;
-    if (!newMessage.trim() || !isConnected || !client?.connected) {
-      return;
-    }
-
+    if (sending || revoked || !isConnected || !newMessage.trim()) return;
+    setSending(true);
+    setConnectionError(null);
     try {
-      client.publish({
-        destination: `/pub/api/chat/send/${id}`,
-        body: JSON.stringify({ message: newMessage.trim() }),
-      });
-
+      const result = await sendMessage(fetchWithAuth, String(id), newMessage.trim());
+      if (result === "revoked") return onRevoked();
       setNewMessage("");
-    } catch (error) {
-      console.error("메시지 전송 오류:", error);
-      setConnectionError("메시지 전송에 실패했습니다. 다시 시도해주세요.");
+    } catch {
+      setConnectionError("전송을 확인하지 못했습니다. 대화 내역을 확인한 후 다시 시도해 주세요.");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -52,13 +50,14 @@ export default function ChatMessageInput({
         onChange={(e) => setNewMessage(e.target.value)}
         placeholder="메시지를 입력하세요..."
         className="flex-1 px-4 py-2 rounded-full border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:sm:text-[1rem] placeholder:text-[0.8rem]"
-        disabled={!isConnected}
+        readOnly={revoked || sending}
+        disabled={!revoked && !isConnected}
       />
       <button
         type="submit"
-        disabled={!isConnected || !newMessage.trim()}
+        disabled={sending || !isConnected || !newMessage.trim()}
         className="p-2 rounded-full hover:bg-gray-100 transition-colors"
-        title={isConnected ? "메시지 보내기" : "연결 중..."}
+        title={revoked ? "참여 권한 없음" : sending ? "전송 중" : isConnected ? "메시지 보내기" : "연결 중..."}
       >
         <IoMdSend
           className={`text-2xl ${

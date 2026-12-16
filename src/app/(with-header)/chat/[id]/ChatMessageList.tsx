@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { markChatNotificationRead, notificationKey } from "@/app/lib/notificationApi";
 import { AuthSessionExpiredError, fetchWithAuth, getAccessToken } from "@/app/lib/fetchWithAuth";
+import { checkMembership } from "./chatAccess";
 import { chatMessageKey } from "./chatMessageKey";
 import { canContinue, historyQuery, nextCursor, type HistoryCursor, type HistoryPage } from "./chatHistory";
 
@@ -20,21 +21,26 @@ function mergeMessages(existing: ChatDto[], incoming: ChatDto[]) {
   return [...messages.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+class AccessRevoked extends Error {}
+
 async function loadHistory(teamId: string, cursor?: HistoryCursor, signal?: AbortSignal) {
   const query = historyQuery(PAGE_SIZE, cursor);
   const response = await fetchWithAuth(`${API_URL}/api/chat/${teamId}?${query}`, { signal });
+  if (response.status === 403) throw new AccessRevoked();
   if (!response.ok) throw new Error(`Chat history returned ${response.status}`);
   const page: { result: HistoryPage } = await response.json();
   return page.result;
 }
 
 interface ChatMessageListProps {
+  onRevoked: () => void;
   setIsConnected: React.Dispatch<React.SetStateAction<boolean>>;
   setConnectionError: React.Dispatch<React.SetStateAction<string | null>>;
   clientRef: React.MutableRefObject<Client | null>;
 }
 
 function ChatMessageList({
+  onRevoked,
   setIsConnected,
   setConnectionError,
   clientRef,
@@ -106,6 +112,7 @@ function ChatMessageList({
         setHasMore(false);
       }
     } catch (error) {
+      if (error instanceof AccessRevoked) return onRevoked();
       console.error("채팅 내역 불러오기 실패:", error);
       setConnectionError("채팅 내역을 불러오는데 실패했습니다.");
     } finally {
@@ -129,7 +136,8 @@ function ChatMessageList({
       const page = result.contents;
       setMessages((previous) => mergeMessages(previous, page));
       setHasMore(page.length === PAGE_SIZE);
-    }).catch(() => {
+    }).catch((error) => {
+      if (!initial.signal.aborted && error instanceof AccessRevoked) return onRevoked();
       if (!initial.signal.aborted) setConnectionError("채팅 내역을 불러오지 못했습니다.");
     });
     let recovery: AbortController | undefined;
@@ -141,6 +149,12 @@ function ChatMessageList({
       reconnectDelay: 2000,
       beforeConnect: async () => {
         try {
+          const allowed = await checkMembership(fetchWithAuth, String(id));
+          if (disposed) return;
+          if (!allowed) {
+            onRevoked();
+            return;
+          }
           const token = await getAccessToken();
           client.connectHeaders = { Authorization: `Bearer ${token}` };
         } catch (error) {
@@ -193,6 +207,7 @@ function ChatMessageList({
           }
         } catch (error) {
           if (!request.signal.aborted) {
+            if (error instanceof AccessRevoked) return onRevoked();
             console.error("채팅 내역 복구 실패:", error);
             setConnectionError("채팅 내역을 불러오는데 실패했습니다.");
           }
@@ -212,11 +227,23 @@ function ChatMessageList({
       },
     });
 
+    const verifyAccess = () => {
+      if (document.hidden || !client.connected) return;
+      void checkMembership(fetchWithAuth, String(id)).then((allowed) => {
+        if (!disposed && !allowed) onRevoked();
+      }).catch(() => {
+        // A transient network failure is not proof that the member left.
+      });
+    };
+    const timer = window.setInterval(verifyAccess, 30000);
+    document.addEventListener("visibilitychange", verifyAccess);
     clientRef.current = client;
     client.activate();
 
     return () => {
       disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", verifyAccess);
       clearTimeout(retry);
       initial.abort();
       recovery?.abort();
@@ -224,7 +251,7 @@ function ChatMessageList({
       void client.deactivate();
       if (clientRef.current === client) clientRef.current = null;
     };
-  }, [id, clientRef, setConnectionError, setIsConnected]);
+  }, [id, clientRef, setConnectionError, setIsConnected, onRevoked]);
 
   useEffect(() => {
     if (!chatContainerRef.current) return;
