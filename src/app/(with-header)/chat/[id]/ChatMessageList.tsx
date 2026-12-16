@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import SockJS from "sockjs-client";
 import { Client, IMessage } from "@stomp/stompjs";
@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { markChatNotificationRead, notificationKey } from "@/app/lib/notificationApi";
 import { AuthSessionExpiredError, fetchWithAuth, getAccessToken } from "@/app/lib/fetchWithAuth";
 import { chatMessageKey } from "./chatMessageKey";
+import { canContinue, historyQuery, nextCursor, type HistoryCursor, type HistoryPage } from "./chatHistory";
 
 const SOCKET_URL = `${process.env.NEXT_PUBLIC_API_URL}/ws`;
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -19,13 +20,12 @@ function mergeMessages(existing: ChatDto[], incoming: ChatDto[]) {
   return [...messages.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-async function loadHistory(teamId: string, cursor?: string, signal?: AbortSignal) {
-  const query = new URLSearchParams({ size: String(PAGE_SIZE) });
-  if (cursor) query.set("cursor", cursor);
+async function loadHistory(teamId: string, cursor?: HistoryCursor, signal?: AbortSignal) {
+  const query = historyQuery(PAGE_SIZE, cursor);
   const response = await fetchWithAuth(`${API_URL}/api/chat/${teamId}?${query}`, { signal });
   if (!response.ok) throw new Error(`Chat history returned ${response.status}`);
-  const page: { result: { contents: ChatDto[] } } = await response.json();
-  return page.result.contents;
+  const page: { result: HistoryPage } = await response.json();
+  return page.result;
 }
 
 interface ChatMessageListProps {
@@ -48,6 +48,7 @@ function ChatMessageList({
   const queryClient = useQueryClient();
   const scrollHeightBeforeUpdate = useRef<number>(0);
   const isNewMessage = useRef<boolean>(false);
+  const historyPosition = useRef<HistoryCursor | undefined>(undefined);
   const lastSeenMessage = useRef<ChatDto | undefined>(undefined);
   const acknowledged = useRef<string | null>(null);
   const latestIncoming = teamUser?.teamId === Number(id)
@@ -86,7 +87,7 @@ function ChatMessageList({
     lastSeenMessage.current = messages.at(-1);
   }, [messages]);
 
-  const fetchPreviousMessages = async (cursor?: string) => {
+  const fetchPreviousMessages = async (cursor: HistoryCursor) => {
     if (isLoading || !hasMore) return;
 
     try {
@@ -97,7 +98,9 @@ function ChatMessageList({
           chatContainerRef.current.scrollHeight;
       }
 
-      const older = await loadHistory(String(id), cursor);
+      const result = await loadHistory(String(id), cursor);
+      historyPosition.current = nextCursor(result);
+      const older = result.contents;
       setMessages((previous) => mergeMessages(previous, older));
       if (older.length < PAGE_SIZE) {
         setHasMore(false);
@@ -110,24 +113,20 @@ function ChatMessageList({
     }
   };
 
-  const handleScroll = useCallback(
-    (e: React.UIEvent<HTMLDivElement>) => {
-      const { scrollTop } = e.currentTarget;
-
-      if (scrollTop === 0 && !isLoading && hasMore) {
-        const oldestMessage = messages[0];
-        if (oldestMessage) {
-          fetchPreviousMessages(oldestMessage.createdAt);
-        }
-      }
-    },
-    [isLoading, hasMore, messages]
-  );
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const position = historyPosition.current;
+    if (event.currentTarget.scrollTop === 0 && position) {
+      void fetchPreviousMessages(position);
+    }
+  };
 
   useEffect(() => {
+    historyPosition.current = undefined;
     const initial = new AbortController();
-    void loadHistory(String(id), undefined, initial.signal).then((page) => {
-      if (initial.signal.aborted) return;
+    void loadHistory(String(id), undefined, initial.signal).then((result) => {
+      if (initial.signal.aborted || historyPosition.current) return;
+      historyPosition.current = nextCursor(result);
+      const page = result.contents;
       setMessages((previous) => mergeMessages(previous, page));
       setHasMore(page.length === PAGE_SIZE);
     }).catch(() => {
@@ -176,18 +175,20 @@ function ChatMessageList({
         recovery = request;
         const lastSeen = lastSeenMessage.current;
         try {
-          let cursor: string | undefined;
+          let cursor: HistoryCursor | undefined;
           while (!request.signal.aborted) {
-            const page = await loadHistory(String(id), cursor, request.signal);
+            const result = await loadHistory(String(id), cursor, request.signal);
+            const page = result.contents;
             if (request.signal.aborted) return;
             isNewMessage.current = true;
             setMessages((previous) => mergeMessages(previous, page));
-            const next = page.at(-1)?.createdAt;
-            if (cursor === undefined && lastSeen === undefined) {
+            const next = nextCursor(result);
+            if (!cursor && !historyPosition.current) {
+              historyPosition.current = next;
               setHasMore(page.length === PAGE_SIZE);
             }
-            if (!lastSeen || !next || next === cursor || page.length < PAGE_SIZE ||
-                page.some((message) => chatMessageKey(message) === chatMessageKey(lastSeen)) || next < lastSeen.createdAt) break;
+            if (!lastSeen || !next || page.length < PAGE_SIZE ||
+                page.some((message) => chatMessageKey(message) === chatMessageKey(lastSeen)) || !canContinue(cursor, next, lastSeen.createdAt)) break;
             cursor = next;
           }
         } catch (error) {
