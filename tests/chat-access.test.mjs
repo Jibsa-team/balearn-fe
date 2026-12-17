@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkMembership, sendMessage } from "../src/app/(with-header)/chat/[id]/chatAccess.ts";
+import { checkMembership, restoreDraft, sendMessage } from "../src/app/(with-header)/chat/[id]/chatAccess.ts";
+
+test("a failed send restores the draft without overwriting later typing", () => {
+  const empty = { text: "", unconfirmed: [] };
+  assert.deepEqual(restoreDraft(empty, "첫 번째"), { ...empty, text: "첫 번째" });
+  const next = { text: "다음 메시지", unconfirmed: ["이전"] };
+  assert.deepEqual(restoreDraft(next, "첫 번째"), {
+    text: "다음 메시지", unconfirmed: ["이전", "첫 번째"],
+  });
+});
 
 const reply = (status, result) => async () => Response.json({ result }, { status });
 
