@@ -1,5 +1,13 @@
 type Request = (url: string, options?: RequestInit) => Promise<Response>;
 
+export type ChatDraft = { text: string; unconfirmed: string[] };
+
+export function restoreDraft(current: ChatDraft, sent: string): ChatDraft {
+  return current.text
+    ? { ...current, unconfirmed: [...current.unconfirmed, sent] }
+    : { ...current, text: sent };
+}
+
 export async function checkMembership(request: Request, team: string) {
   const response = await request(`${process.env.NEXT_PUBLIC_API_URL}/api/team/${team}/me`, {
     cache: "no-store", signal: AbortSignal.timeout(8000),
