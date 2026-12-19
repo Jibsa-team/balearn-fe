@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { nearLatest, preserveReadingPosition } from "./chatScroll";
 import Image from "next/image";
 import SockJS from "sockjs-client";
 import { Client, IMessage } from "@stomp/stompjs";
@@ -52,8 +53,8 @@ function ChatMessageList({
   const teamUser = useAuthStore((state) => state.teamUser);
   const { id } = useParams();
   const queryClient = useQueryClient();
-  const scrollHeightBeforeUpdate = useRef<number>(0);
-  const isNewMessage = useRef<boolean>(false);
+  const followLatest = useRef(true);
+  const prependAnchor = useRef<{ row: Element; top: number } | null>(null);
   const historyPosition = useRef<HistoryCursor | undefined>(undefined);
   const lastSeenMessage = useRef<ChatDto | undefined>(undefined);
   const acknowledged = useRef<string | null>(null);
@@ -70,7 +71,7 @@ function ChatMessageList({
       clearTimeout(delay);
       delay = setTimeout(() => {
         if (document.visibilityState !== "visible" || acknowledged.current === readKey || !container ||
-            container.scrollHeight - container.scrollTop - container.clientHeight > 100) return;
+            !nearLatest(container)) return;
         acknowledged.current = readKey;
         void markChatNotificationRead(id, latestIncoming)
           .then(() => queryClient.invalidateQueries({ queryKey: notificationKey }))
@@ -98,13 +99,9 @@ function ChatMessageList({
 
     try {
       setIsLoading(true);
-      // 스크롤 높이 저장
-      if (chatContainerRef.current) {
-        scrollHeightBeforeUpdate.current =
-          chatContainerRef.current.scrollHeight;
-      }
-
       const result = await loadHistory(String(id), cursor);
+      const row = chatContainerRef.current?.firstElementChild;
+      if (row) prependAnchor.current = { row, top: row.getBoundingClientRect().top };
       historyPosition.current = nextCursor(result);
       const older = result.contents;
       setMessages((previous) => mergeMessages(previous, older));
@@ -121,6 +118,7 @@ function ChatMessageList({
   };
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    followLatest.current = nearLatest(event.currentTarget);
     const position = historyPosition.current;
     if (event.currentTarget.scrollTop === 0 && position) {
       void fetchPreviousMessages(position);
@@ -178,7 +176,6 @@ function ChatMessageList({
         client.subscribe(`/sub/api/chat/${id}`, (message: IMessage) => {
           try {
             const newMessage: ChatDto = JSON.parse(message.body);
-            isNewMessage.current = true;
             setMessages((prev) => mergeMessages(prev, [newMessage]));
           } catch (error) {
             console.error("메시지 파싱 에러:", error);
@@ -194,7 +191,6 @@ function ChatMessageList({
             const result = await loadHistory(String(id), cursor, request.signal);
             const page = result.contents;
             if (request.signal.aborted) return;
-            isNewMessage.current = true;
             setMessages((previous) => mergeMessages(previous, page));
             const next = nextCursor(result);
             if (!cursor && !historyPosition.current) {
@@ -253,21 +249,15 @@ function ChatMessageList({
     };
   }, [id, clientRef, setConnectionError, setIsConnected, onRevoked]);
 
-  useEffect(() => {
-    if (!chatContainerRef.current) return;
-
-    if (isNewMessage.current) {
-      // 새 메시지가 추가된 경우 스크롤을 맨 아래로
-      chatContainerRef.current.scrollTop =
-        chatContainerRef.current.scrollHeight;
-      isNewMessage.current = false;
-    } else {
-      // 이전 메시지를 불러온 경우 스크롤 위치 유지
-      const newScrollHeight = chatContainerRef.current.scrollHeight;
-      const scrollDiff = newScrollHeight - scrollHeightBeforeUpdate.current;
-      if (scrollDiff > 0) {
-        chatContainerRef.current.scrollTop = scrollDiff;
-      }
+  useLayoutEffect(() => {
+    const container = chatContainerRef.current;
+    const anchor = prependAnchor.current;
+    prependAnchor.current = null;
+    if (!container) return;
+    if (followLatest.current) {
+      container.scrollTop = container.scrollHeight;
+    } else if (anchor && container.contains(anchor.row)) {
+      preserveReadingPosition(container, anchor.top, anchor.row.getBoundingClientRect().top);
     }
   }, [messages]);
 
