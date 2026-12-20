@@ -1,8 +1,7 @@
-import { format } from "date-fns";
 import { useState } from "react";
 import type { Mission, UpdateEventDto } from "@/types/calendar/event";
 import type { Goal } from "@/types/dashboard/dashboard";
-import { scheduleDateTime } from "@/utils/scheduleDate";
+import { scheduleDateTime, validScheduleRange } from "@/utils/scheduleDate";
 import CalendarDate from "./date";
 import CalendarGoal from "./goal";
 import CalendarMission from "./mission";
@@ -10,10 +9,8 @@ import CalendarMission from "./mission";
 type ScheduleFields = Omit<UpdateEventDto, "id" | "teamId" | "address">;
 
 export interface ScheduleDraft {
-  start: Date;
-  end: Date;
-  originalStart?: string;
-  originalEnd?: string;
+  start: string;
+  end: string;
   goal?: Goal;
   missions?: Mission[];
 }
@@ -32,10 +29,10 @@ export default function ScheduleEditor({
   submitLabel: string;
 }) {
   const [goal, setGoal] = useState(initial.goal);
-  const [startDate, setStartDate] = useState<Date | undefined>(initial.start);
-  const [endDate, setEndDate] = useState<Date | undefined>(initial.end);
-  const [startTime, setStartTime] = useState(() => format(initial.start, "HH:mm"));
-  const [endTime, setEndTime] = useState(() => format(initial.end, "HH:mm"));
+  const [startDate, setStartDate] = useState(initial.start.slice(0, 10));
+  const [endDate, setEndDate] = useState(initial.end.slice(0, 10));
+  const [startTime, setStartTime] = useState(initial.start.slice(11, 16));
+  const [endTime, setEndTime] = useState(initial.end.slice(11, 16));
   const [missions, setMissions] = useState(initial.missions ?? []);
   const [deleteMissions, setDeleteMissions] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -48,9 +45,9 @@ export default function ScheduleEditor({
     }
 
     if (!startDate || !endDate || !startTime || !endTime) return;
-    const startTimeValue = scheduleDateTime(startDate, startTime, initial.originalStart);
-    const endTimeValue = scheduleDateTime(endDate, endTime, initial.originalEnd);
-    if (new Date(startTimeValue) >= new Date(endTimeValue)) {
+    const startTimeValue = scheduleDateTime(startDate, startTime, initial.start);
+    const endTimeValue = scheduleDateTime(endDate, endTime, initial.end);
+    if (!validScheduleRange(startTimeValue, endTimeValue)) {
       setError("종료 시간은 시작 시간보다 늦어야 합니다.");
       return;
     }

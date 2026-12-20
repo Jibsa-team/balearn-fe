@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { format, isSameDay } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import { useParams } from "next/navigation";
@@ -11,7 +10,7 @@ import MissionSkeleton from "@/components/skeleton/missonSkelton";
 import { useScheduleDay } from "@/hooks/useScheduleDay";
 import { useToast } from "@/hooks/use-toast";
 import type { TodayGoalDto } from "@/types/leaderboard/leaderboard";
-import { parseScheduleDateTime } from "@/utils/scheduleDate";
+import { scheduleLabel } from "@/utils/scheduleDate";
 import NoMisson from "./noMisson";
 
 export default function Mission() {
@@ -86,14 +85,12 @@ function TodayMissions({ teamId, day }: { teamId: string; day: string }) {
       )}
       {!today.isError && schedules.length === 0 && <NoMisson />}
       {schedules.map((schedule) => {
-        const start = parseScheduleDateTime(schedule.startTime);
-        const end = parseScheduleDateTime(schedule.endTime);
-        const timeFormat = isSameDay(start, end) ? "HH:mm" : "M/d HH:mm";
+        const showDate = schedule.startTime.slice(0, 10) !== schedule.endTime.slice(0, 10);
         return (
           <details key={schedule.id} className="mb-3 rounded-lg" style={{ backgroundColor: hexToRgba(schedule.color, 0.08) }}>
             <summary className="cursor-pointer p-3">
               <span className="ml-2 font-semibold">{schedule.topic}</span>
-              <span className="ml-2 text-sm text-slate-700">{format(start, timeFormat)} – {format(end, timeFormat)}</span>
+              <span className="ml-2 text-sm text-slate-700">{scheduleLabel(schedule.startTime, showDate)} – {scheduleLabel(schedule.endTime, showDate)}</span>
             </summary>
             <ul className="space-y-2 px-4 pb-4">
               {schedule.mission.map((item) => (

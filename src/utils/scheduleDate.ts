@@ -27,9 +27,20 @@ export function schedulePeriod(date: Date, view: "week" | "month") {
     : `year=${date.getFullYear()}&month=${date.getMonth() + 1}`;
 }
 
-export function scheduleDateTime(date: Date, time: string, original?: string): string {
-  const localMinute = `${format(date, "yyyy-MM-dd")}T${time}`;
+// API LocalDateTime fields are already in Seoul time. A browser-local Date
+// would silently move a time that falls in the viewer's daylight-saving gap.
+export function scheduleLabel(value: string, includeDate = true) {
+  const time = value.slice(11, 16);
+  return includeDate ? `${Number(value.slice(5, 7))}/${Number(value.slice(8, 10))} ${time}` : time;
+}
+
+export function scheduleDateTime(date: string, time: string, original?: string): string {
+  const localMinute = `${date}T${time}`;
   return original?.slice(0, 16) === localMinute ? original : `${localMinute}:00`;
+}
+
+export function validScheduleRange(start: string, end: string): boolean {
+  return Date.parse(start + "+09:00") < Date.parse(end + "+09:00");
 }
 
 export function millisecondsUntilScheduleDay(now = new Date()): number {
