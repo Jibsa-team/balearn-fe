@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { addHours, format, parse, startOfWeek, setHours, startOfDay, getDay } from "date-fns";
-import { ko } from "date-fns/locale";
-import { Calendar, dateFnsLocalizer, type SlotInfo } from "react-big-calendar";
+import { gridDay, gridDraft, gridInstant, gridLocalizer, headerDay } from "@/utils/scheduleGrid";
+import { Calendar, type SlotInfo } from "react-big-calendar";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,17 +10,12 @@ import { hexToRgba } from "@/app/lib/color";
 import { scheduleJson, scheduleRequest } from "@/app/lib/scheduleApi";
 import { refreshScheduleQueries } from "@/app/lib/scheduleQueries";
 import { useToast } from "@/hooks/use-toast";
-import { parseScheduleDateTime, scheduleNow, schedulePeriod } from "@/utils/scheduleDate";
+import { scheduleNow, schedulePeriod } from "@/utils/scheduleDate";
 import type { CreateEventDto, CustomEvent, EventDto } from "@/types/calendar/event";
 import CalendarsHeader from "./calendars.header";
 import ScheduleEditor, { type ScheduleDraft } from "@/components/calendar/scheduleEditor";
 import SchedulePanel from "@/components/calendar/sideModal";
 import SideModalEvent from "@/components/calendar/sideModal.event";
-
-const localizer = dateFnsLocalizer({
-  format, parse, startOfWeek, getDay,
-  locales: { ko: { ...ko, options: { weekStartsOn: 1, firstWeekContainsDate: 4 } } },
-});
 
 export default function SchedulePage() {
   const { id } = useParams<{ id: string }>();
@@ -43,7 +37,7 @@ export default function SchedulePage() {
     queryKey: ["events", id, view, period],
     queryFn: ({ signal }) => scheduleRequest<EventDto[]>(`schedule/${view}/team/${id}?${period}`, "일정을 불러오지 못했습니다.", { signal }),
     select: (data): CustomEvent[] => data.map(({ id, startTime, endTime, topic, color }) => ({
-      id, start: parseScheduleDateTime(startTime), end: parseScheduleDateTime(endTime), title: topic, color,
+      id, start: gridInstant(startTime), end: gridInstant(endTime), title: topic, color,
     })),
     refetchOnWindowFocus: true,
     staleTime: 30_000,
@@ -62,14 +56,9 @@ export default function SchedulePage() {
   });
 
   const openDraft = (selection?: SlotInfo) => {
-    const wholeDay = selection && +selection.start === +startOfDay(selection.start) &&
-      +selection.end === +startOfDay(selection.end);
-    const timed = view === "week" && selection && !wholeDay;
-    const start = timed ? selection.start : setHours(startOfDay(selection?.start ?? date), 9);
-    const end = timed && selection.end > start ? selection.end : addHours(start, 1);
     setSelectedEvent(null);
     if (linkedEvent) router.replace(pathname, { scroll: false });
-    setDraft({ start: format(start, "yyyy-MM-dd'T'HH:mm:00"), end: format(end, "yyyy-MM-dd'T'HH:mm:00") });
+    setDraft(gridDraft(date, view, selection));
   };
 
   return (
@@ -83,15 +72,14 @@ export default function SchedulePage() {
       )}
       {events.isPending && <p role="status" className="px-4 py-2">일정을 불러오는 중입니다.</p>}
       <Calendar<CustomEvent>
-        localizer={localizer}
+        localizer={gridLocalizer}
         culture="ko"
         events={events.data ?? []}
         views={["week", "month"]}
         view={view}
         onView={(next) => { if (next === "week" || next === "month") setView(next); }}
-        date={date}
-        onNavigate={setDate}
-        getNow={scheduleNow}
+        date={gridDay(date)}
+        onNavigate={(next) => setDate(headerDay(next))}
         selectable
         onSelectSlot={openDraft}
         onSelectEvent={(event) => {
@@ -102,7 +90,7 @@ export default function SchedulePage() {
         step={30}
         timeslots={2}
         style={{ height: "calc(100dvh - 145px)", minHeight: 280 }}
-        formats={{ timeGutterFormat: "HH:mm", dayFormat: "d일 (eee)", eventTimeRangeFormat: ({ start, end }) => `${format(start, "HH:mm")} – ${format(end, "HH:mm")}` }}
+        formats={{ timeGutterFormat: "HH:mm", dayFormat: "d일 (ccc)", eventTimeRangeFormat: ({ start, end }) => `${gridLocalizer.format(start, "HH:mm")} – ${gridLocalizer.format(end, "HH:mm")}` }}
         eventPropGetter={({ color }) => ({
           style: {
             backgroundColor: hexToRgba(color || "#64748B", 0.09),
