@@ -69,7 +69,7 @@ export default function SchedulePage() {
     const end = timed && selection.end > start ? selection.end : addHours(start, 1);
     setSelectedEvent(null);
     if (linkedEvent) router.replace(pathname, { scroll: false });
-    setDraft({ start, end });
+    setDraft({ start: format(start, "yyyy-MM-dd'T'HH:mm:00"), end: format(end, "yyyy-MM-dd'T'HH:mm:00") });
   };
 
   return (
@@ -116,7 +116,7 @@ export default function SchedulePage() {
       {draft && (
         <SchedulePanel title="일정 추가" onClose={() => setDraft(null)}>
           <ScheduleEditor
-            key={`${+draft.start}-${+draft.end}`}
+            key={`${draft.start}-${draft.end}`}
             initial={draft}
             onSave={({ startTime, endTime, topic, color, missions }) => create.mutate({
               startTime, endTime, topic, color, missions, teamId: id, address: "",

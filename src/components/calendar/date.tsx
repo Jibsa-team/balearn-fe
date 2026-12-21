@@ -1,4 +1,3 @@
-import { format, parseISO } from "date-fns";
 import { useId } from "react";
 
 export default function CalendarDate({
@@ -9,9 +8,9 @@ export default function CalendarDate({
   setTime,
 }: {
   label: string;
-  date: Date | undefined;
+  date: string;
   time: string;
-  setDate: (date: Date | undefined) => void;
+  setDate: (date: string) => void;
   setTime: (time: string) => void;
 }) {
   const id = useId();
@@ -25,8 +24,8 @@ export default function CalendarDate({
         id={id + "-date"}
         className={fieldClass}
         type="date"
-        value={date ? format(date, "yyyy-MM-dd") : ""}
-        onChange={(event) => setDate(event.target.value ? parseISO(event.target.value) : undefined)}
+        value={date}
+        onChange={(event) => setDate(event.target.value)}
         required
       />
       <label htmlFor={id + "-time"} className="sr-only">{label} 시간</label>

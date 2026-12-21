@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { format } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CurEventDto, UpdateEventDto } from "@/types/calendar/event";
 import { scheduleRequest, scheduleJson } from "@/app/lib/scheduleApi";
 import { refreshScheduleQueries, removeScheduleFromLists, removeScheduleFromMissions } from "@/app/lib/scheduleQueries";
 import { useToast } from "@/hooks/use-toast";
-import { parseScheduleDateTime } from "@/utils/scheduleDate";
+import { scheduleLabel } from "@/utils/scheduleDate";
 import CalendarEventSkeleton from "../skeleton/calendar.event";
 import ScheduleEditor from "./scheduleEditor";
 import SchedulePanel from "./sideModal";
@@ -68,7 +67,7 @@ export default function SideModalEvent({ teamId, eventId, onClose, readOnly = fa
         <article className="space-y-4">
           <h3 className="font-semibold">{event.data.topic}</h3>
           <p className="text-sm text-slate-700">
-            {format(parseScheduleDateTime(event.data.startTime), "M/d HH:mm")} – {format(parseScheduleDateTime(event.data.endTime), "M/d HH:mm")} (한국 시간)
+            {scheduleLabel(event.data.startTime)} – {scheduleLabel(event.data.endTime)} (한국 시간)
           </p>
           {event.data.mission.length > 0 && (
             <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -81,10 +80,8 @@ export default function SideModalEvent({ teamId, eventId, onClose, readOnly = fa
         <>
           <ScheduleEditor
             initial={{
-              start: parseScheduleDateTime(event.data.startTime),
-              end: parseScheduleDateTime(event.data.endTime),
-              originalStart: event.data.startTime,
-              originalEnd: event.data.endTime,
+              start: event.data.startTime,
+              end: event.data.endTime,
               goal: { id: 0, detail: event.data.topic, color: event.data.color },
               missions: event.data.mission,
             }}
