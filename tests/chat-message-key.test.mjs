@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canContinue, historyQuery, nextCursor } from "../src/app/(with-header)/chat/[id]/chatHistory.ts";
 import { chatMessageKey } from "../src/app/(with-header)/chat/[id]/chatMessageKey.ts";
+import { nearLatest, preserveReadingPosition } from "../src/app/(with-header)/chat/[id]/chatScroll.ts";
 
 const legacy = {
   id: "0",
@@ -37,4 +38,19 @@ test("timestamp-only servers and empty history remain supported", () => {
   assert.equal(query.get("cursor"), legacy.createdAt);
   assert.ok(!query.has("cursorId"));
   assert.equal(nextCursor({ contents: [] }), undefined);
+});
+test("history readers do not follow new messages until near the bottom", () => {
+  const box = {scrollHeight: 3400, clientHeight: 340, scrollTop: 510};
+  assert.equal(nearLatest(box), false);
+  assert.equal(nearLatest({...box, scrollTop: 2959}), false);
+  assert.equal(nearLatest({...box, scrollTop: 2960}), true);
+  assert.equal(nearLatest({...box, scrollHeight: 100, scrollTop: 0}), true);
+});
+
+test("prepending compensates only for remaining movement of the original row", () => {
+  const box = {scrollHeight: 3604, clientHeight: 340, scrollTop: 25};
+  preserveReadingPosition(box, -25, 111);
+  assert.equal(box.scrollTop, 161);
+  preserveReadingPosition(box, 0, 0);
+  assert.equal(box.scrollTop, 161);
 });
